@@ -63,16 +63,24 @@ end
 
 """
     Relaxation(; L, d, basis = "full", kms = CommutatorKMS(), rdm_size = 0, use_time_reversal = true,
-                 use_parity = true, use_translation = false)
+                 use_parity = true, use_translation = false, string_op = false, string_joint = false)
 
 Level of the hierarchy: lattice truncated to a window of linear size `L` (L sites for a chain, L×L for a
 square lattice), and monomial basis `basis`:
 - `"full"`: all Pauli strings of degree ≤ `d` in the window,
-- `"contiguous"`: all Pauli strings supported on `d` consecutive sites (1D) or in a d×d square (2D).
+- `"contiguous"`: all Pauli strings supported within `d` consecutive sites (1D), or on a connected set of at
+  most `d` sites (2D, nearest-neighbour connectivity).
 KMS condition `kms` (`CommutatorKMS()` or `AnticommutatorKMS()`). With `rdm_size = k > 0`, the reduced
 density matrices on `k` consecutive sites (1D) or k×k squares (2D) are constrained to be PSD (2ᵏ×2ᵏ, resp.
 2^{k²}×2^{k²} matrices). The exact symmetry reductions can be disabled for checking.
 `use_translation = true` restricts to translation-invariant states.
+
+`string_op` (1D only, with the KMS condition) adds the string operators of arXiv:2606.06584, which exclude
+domain walls: for every Z₂ symmetry ∏σ of the Hamiltonian and every cut c, the KMS matrix of the operators
+S_c Pᵢ, with S_c = ∏_{j≤c} σ_j and Pᵢ in the inner basis, is constrained to be PSD (see `string_operators.jl`).
+`string_op = true` cuts the central bond c = L÷2; a vector lists the cuts c (bond between sites c and c+1).
+With `string_joint = true`, the operators of all cuts share one PSD block (tighter, larger) instead of one
+block per cut.
 """
 Base.@kwdef struct Relaxation
     L::Int
@@ -83,6 +91,8 @@ Base.@kwdef struct Relaxation
     use_time_reversal::Bool = true
     use_parity::Bool = true
     use_translation::Bool = false
+    string_op::Union{Bool,Vector{Int}} = false
+    string_joint::Bool = false
 end
 
 abstract type Abstract_Problem end
@@ -112,6 +122,7 @@ end
     local_boxes(system, L, sites, d) -> Vector{Vector{Int}}
 
 All segments of `d` consecutive sites (1D) or d×d squares (2D) of the window, intersected with `sites`.
+Used for the 1D contiguous basis and for the reduced density matrices (`rdm_boxes`).
 """
 function local_boxes(::Spin_Lattice_1D, L::Int, sites::Vector{Int}, d::Int)
     return [filter(s -> x0 ≤ s < x0 + d, sites) for x0 in 1:L]
@@ -123,20 +134,98 @@ function local_boxes(::Square_Lattice_2D, L::Int, sites::Vector{Int}, d::Int)
 end
 
 """
+    local_supports(system, L, sites, d) -> Vector{Vector{Int}}
+
+Supports of the `"contiguous"` basis among `sites`: the non-empty subsets of the segments of `d` consecutive
+sites (1D, sorted by size then sites), or the connected sets of at most `d` sites (2D, see `connected_sets`).
+"""
+function local_supports(system::Spin_Lattice_1D, L::Int, sites::Vector{Int}, d::Int)
+    supports = Set{Vector{Int}}()
+    for box in local_boxes(system, L, sites, d), k in 1:length(box), locs in combinations(box, k)
+        push!(supports, locs)
+    end
+    return sort!(collect(supports); by = locs -> (length(locs), locs))
+end
+
+
+"""
+    connected_sets(L, d, sites)
+
+Return all connected sets of size ≤ d of nodes in an L×L grid (nodes 1..L², row-major,
+4-neighborhood), using only the nodes in `sites` (connectivity within `sites`). Each set is
+returned exactly once, as a Vector{Int} (not sorted).
+Redelmeier's algorithm (Redelmeier, Discrete Math. 36, 1981).
+"""
+function connected_sets(L::Int, d::Int, sites::Vector{Int})
+    N = L * L
+    d < 1 && return Vector{Vector{Int}}()
+    allowed = falses(N)
+    allowed[collect(sites)] .= true
+
+    # Precompute neighbor lists
+    nbrs = Vector{Vector{Int}}(undef, N)
+    for v in 1:N
+        r, c = divrem(v - 1, L)
+        nb = Int[]
+        r > 0     && push!(nb, v - L)
+        r < L - 1 && push!(nb, v + L)
+        c > 0     && push!(nb, v - 1)
+        c < L - 1 && push!(nb, v + 1)
+        nbrs[v] = filter(w -> allowed[w], nb)
+    end
+
+    reached = falses(N)
+    S = Int[]
+    results = Vector{Vector{Int}}()
+
+    # `untried` is consumed (pop!) here, so callers must pass a copy they don't reuse.
+    function grow!(untried::Vector{Int}, root::Int)
+        while !isempty(untried)
+            u = pop!(untried)              # u stays marked: excluded from later siblings
+            push!(S, u)
+            push!(results, copy(S))
+            if length(S) < d
+                new = [w for w in nbrs[u] if w > root && !reached[w]]
+                reached[new] .= true
+                grow!(vcat(untried, new), root)   # vcat allocates a fresh vector
+                reached[new] .= false             # backtrack
+            end
+            pop!(S)
+        end
+    end
+
+    for root in 1:N
+        allowed[root] || continue
+        reached[root] = true
+        push!(S, root)
+        push!(results, copy(S))            # size-1 set
+        if d > 1
+            new = [w for w in nbrs[root] if w > root]
+            reached[new] .= true
+            grow!(copy(new), root)         # copy: `new` is needed intact for unmarking
+            reached[new] .= false
+        end
+        pop!(S)
+        reached[root] = false
+    end
+    return results
+end
+
+function local_supports(::Square_Lattice_2D, L::Int, sites::Vector{Int}, d::Int)
+    return connected_sets(L, d, sites)
+end
+
+"""
     monomial_supports(system, L, sites, d, basis) -> Vector{Vector{Int}}
 
 Supports (sorted lists of sites among `sites`) of the non-identity monomials of the basis:
-all sets of ≤ `d` sites for `"full"`, all sets inside one of the `local_boxes` for `"contiguous"`.
+all sets of ≤ `d` sites for `"full"`, `local_supports(system, L, sites, d)` for `"contiguous"`.
 """
 function monomial_supports(system::Spin_Lattice, L::Int, sites::Vector{Int}, d::Int, basis::String)
     if basis == "full"
         return [locs for k in 1:min(d, length(sites)) for locs in combinations(sites, k)]
     elseif basis == "contiguous"
-        supports = Set{Vector{Int}}()
-        for box in local_boxes(system, L, sites, d), k in 1:length(box), locs in combinations(box, k)
-            push!(supports, locs)
-        end
-        return sort!(collect(supports); by = locs -> (length(locs), locs))
+        return local_supports(system, L, sites, d)
     else
         error("Unknown basis \"$basis\": use \"full\" or \"contiguous\"")
     end
@@ -193,7 +282,7 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
     sizes_R = relax.rdm_size > 0 ? add_rdm_constraints!(mm, system, L, relax.rdm_size; relax.use_translation) : Int[]
 
     # (K) KMS matrix and stationarity
-    sizes_N, n_stat = Int[], 0
+    sizes_N, sizes_S, strings, n_stat = Int[], Int[], String[], 0
     if with_kms
         ℓ = interaction_range(system.interaction)
         L ≥ 2ℓ-1 || error("L=$L too small for interaction range ℓ=$ℓ. Need L ≥ $(2ℓ-1).")
@@ -204,6 +293,10 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
             @constraint(model, e == 0)
             n_stat += 1
         end
+        # (S) KMS matrices of the string-dressed operators S_c Pᵢ (string_operators.jl)
+        sizes_S, strings = add_string_blocks!(mm, system, relax, H, inner)
+    elseif !isempty(string_cuts(system, relax))
+        @warn "string_op is ignored without the KMS condition (e.g. GS_Energy_Problem)"
     end
 
     n_moments = length(mm.moments)
@@ -219,6 +312,10 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
         if with_kms
             println("  N blocks         : $sizes_N  ($(nameof(typeof(relax.kms))))")
             println("  Stationarity eqs : $n_stat")
+            if !isempty(sizes_S)
+                println("  String blocks    : $sizes_S  (strings $(join(strings, ", ")), cuts $(string_cuts(system, relax))",
+                        relax.string_joint ? ", joint)" : ")")
+            end
         end
         @printf("  Model built in %.2f s\n", time() - t0)
     end

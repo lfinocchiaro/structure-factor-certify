@@ -175,4 +175,6 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
         @test E_min ≈ exact_ground_energy(get_hamiltonian(system_2d.interaction, 4)) atol = 1e-6
     end
 
+    include("string_operators.jl")
+
 end

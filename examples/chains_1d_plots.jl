@@ -1,5 +1,5 @@
 #=
-Certified bounds vs exact thermodynamic-limit values for two free-fermion chains, tested with Fejér
+Certified bounds vs exact thermodynamic-limit values for two example chains, tested with Fejér
 kernels centred at p0. Produces the CSV tables and figures stored in plots/ (at the repository root).
 
 TFIM  H = Σ_x (-Z_x Z_{x+1} + g X_x)                       (model = :TFIM, parameter θ = g, p0 = 0: ferromagnetic)
@@ -19,9 +19,9 @@ Test function: Fejér kernel centred at ±p0 (same as tf_fejer in src), normalis
 
 Sections
   1. Exact correlation functions and overlaps (no solver)
-  2. Figures of the exact structure factor and overlaps:   figure_panels, figure_overlap
-  3. Tables:  table_theoretical (exact O_N),  table_numerical (SDP bounds, Mosek)
-  4. Joint plot of the two tables:                        plot_bounds_vs_theory
+  2. Figures of the exact structure factor and overlaps:   plot_theoretical_sf, figure_panels, figure_overlap
+  3. Tables:  table_theoretical (exact O_N),  table_numerical (SDP bounds, Mosek; string_op = true for strings)
+  4. Joint plot of the two tables:                        plot_bounds_vs_theory (strings_file: overlay with strings)
   5. Bounds on ⟨Z₀Z₁⟩ for the TFIM vs g, several relaxations: figure_correlator_vs_g
 
 Usage (from the repository root, `julia --project=examples`):
@@ -39,12 +39,13 @@ timestamp() = Libc.strftime("%d%m_%Hh%M", time())
 output_path(name) = joinpath(mkpath(PLOTS_DIR), name)
 
 # Per-model data: parameter name and label, critical point, default sweep, default test-function centre,
-# y-range of the joint plot (:auto lets Plots choose), title of the joint plot
+# y-range of the joint plot (:auto lets Plots choose), title of the joint plot,
+# upper y-limit of the structure-factor plots (plot_theoretical_sf)
 const MODELS = Dict(
     :TFIM => (param = "g", label = L"g",      crit = 1.0, range = range(0.05, 2.5, length = 30), p0 = 0.0,
-              ylims = (0.0, 1.0), title = "TFIM ferromagnetic"),
+              ylims = (0.0, 1.0), title = "TFIM ferromagnetic",       sf_ymax = 3.0),
     :XY   => (param = "γ", label = L"\gamma", crit = 0.0, range = range(0.0, 1.5, length = 31),  p0 = 0.5,
-              ylims = :auto,      title = "XY antiferromagnetic (Z)"),
+              ylims = :auto,      title = "XY antiferromagnetic (Z)", sf_ymax = 2.2),
 )
 
 function lattice(model::Symbol, θ)
@@ -103,42 +104,67 @@ end
 # 2. Figures of the exact structure factor and overlaps
 # =====================================================================================================
 
-# ---------------- Figure 1: three panels ----------------
-function tfim_panel(g; N = 8, R = 400)
-    p = range(-0.5, 0.5, length = 801)
-    crit = isapprox(g, 1.0)
-    f = tfim_corr(g, R)
-    S = S_reg(:TFIM, g, p; R = R, cesaro = crit, f = f)
-    ymax = 3.0 # crit ? 6.0 : 1.3 * maximum(S)
-    O = overlap(:TFIM, g, N; p0 = 0.0, f = f)
+# ---------------- Structure factor alone ----------------
+"""Momentum grid of the structure-factor plots: one period centred on the default test-function centre p0,
+i.e. p ∈ [-1/2, 1/2] for the TFIM and p ∈ [0, 1] for the XY model."""
+sf_grid(model; length = 801) = (p0 = MODELS[model].p0; range(p0 - 0.5, p0 + 0.5; length))
 
+"""
+    plot_theoretical_sf(model, θ; R = 400, f = corr(model, θ, R), p = sf_grid(model),
+                        ymax = MODELS[model].sf_ymax, cesaro = (TFIM at g = 1), kwargs...)
+
+Plot of the exact structure factor f̂(p) of `model` (:TFIM or :XY) at parameter θ, with no test function.
+The regular part is drawn as a curve. When the Dirac weight m² is nonzero (TFIM, g < 1), m² δ(p) is drawn
+as an arrow at p = 0. The TFIM at g = 1, where f ∼ x^{-1/4}, gets a Cesàro window by default.
+Pass `f` to reuse precomputed correlations. Other keywords go to `plot` (e.g. `title`, `size`).
+
+    plot_theoretical_sf(:TFIM, 0.5)
+    plot_theoretical_sf(:XY, 0.3; title = "XY chain")
+"""
+function plot_theoretical_sf(model::Symbol, θ; R = 400, f = corr(model, θ, R), p = sf_grid(model),
+                             ymax = MODELS[model].sf_ymax,
+                             cesaro = model == :TFIM && isapprox(θ, MODELS[:TFIM].crit), kwargs...)
+    S = S_reg(model, θ, p; R, cesaro, f)
     pl = plot(p, S; lw = 2, color = :firebrick, xlabel = L"p", ylabel = L"\hat f(p)",
-              ylims = (0, ymax), xlims = (-0.5, 0.5), legend = :topright, framestyle = :box,
-              label = L"\hat f(p)", #crit ? "Cesàro-summed, R=$R (true: ∼|p|^-3/4)" : L"\hat f_{\rm reg}(p)",
-              title = @sprintf("g = %.1f    O_%d = %.4f", g, N, O))
-    # Fejér kernel, rescaled to 80% of the panel height (true peak value: 1)
+              ylims = (0, ymax), xlims = extrema(p), legend = :topright, framestyle = :box,
+              label = L"\hat f(p)", # cesaro ? "Cesàro-summed, R=$R (true: ∼|p|^-3/4)" : L"\hat f_{\rm reg}(p)",
+              title = "$(MODELS[model].param) = $θ", kwargs...)
+    w = m2(model, θ)
+    if w > 0   # Dirac peak: arrow, weight m² written next to it
+        plot!(pl, [0, 0], [0, 0.92ymax]; arrow = true, lw = 3, color = :firebrick,
+              label = @sprintf("m² δ(p),  m² = %.4f", w))
+    end
+    return pl
+end
+
+# ---------------- Figure 1: three panels ----------------
+"""TFIM panel on p ∈ [-1/2, 1/2]: f̂ (with the m² δ(p) arrow for g < 1) and, if `fejer = true`, the Fejér
+kernel φ̂_N centred at p0 = 0, with the target value O_N in the title. With `fejer = false` only f̂ is
+drawn, the title shows g alone, and N is unused."""
+function tfim_panel(g; N = 8, R = 400, fejer = true)
+    f = tfim_corr(g, R)
+    fejer || return plot_theoretical_sf(:TFIM, g; R, f, title = @sprintf("g = %.1f", g))
+    O = overlap(:TFIM, g, N; p0 = 0.0, f = f)
+    pl = plot_theoretical_sf(:TFIM, g; R, f, title = @sprintf("g = %.1f    O_%d = %.4f", g, N, O))
+    # Fejér kernel, rescaled ×2 for visibility (true peak value: 1)
+    p = sf_grid(:TFIM)
     plot!(pl, p, 2.0 .* fejer_hat(N, p); fillrange = 0, fillalpha = 0.15, lw = 1.5,
           ls = :dash, color = :black, label = "Fejér kernel N=$N (×2)")
-    if g < 1   # Dirac peak: arrow, weight m² written next to it
-        plot!(pl, [0, 0], [0, 0.92ymax]; arrow = true, lw = 3, color = :firebrick,
-        label = @sprintf("m² δ(p),  m² = %.4f", tfim_m2(g)))
-    end
     return pl
 end
 
 """XY panel on p ∈ [0, 1], centred on the kernel bump at p0 = 1/2. f̂ has no Dirac part, so
 O_N = ∫ f̂ φ̂_N dp exactly (Parseval): the shaded area under f̂·φ̂_N is O_N. No Cesàro window is needed,
-since f ∼ 1/x² is absolutely summable even at γ = 0, where f̂(p) = 4|p| on [-1/2, 1/2]."""
-function xy_panel(γ; N = 8, R = 400, p0 = 0.5)
-    p = range(0, 1, length = 801)
+since f ∼ 1/x² is absolutely summable even at γ = 0, where f̂(p) = 4|p| on [-1/2, 1/2].
+With `fejer = false` only f̂ is drawn, the title shows γ alone, and N, p0 are unused."""
+function xy_panel(γ; N = 8, R = 400, p0 = 0.5, fejer = true)
     f = xy_corr(γ, R)
-    S = S_reg(:XY, γ, p; R = R, f = f)          # m² = 0: this is the full f̂
-    φ̂ = fejer_hat(N, p; p0)
+    fejer || return plot_theoretical_sf(:XY, γ; R, f, title = @sprintf("γ = %.1f", γ))
     O = overlap(:XY, γ, N; p0, f = f)
-
-    pl = plot(p, S; lw = 2, color = :firebrick, xlabel = L"p", ylabel = L"\hat f(p)",
-              ylims = (0, 2.2), xlims = (0, 1), legend = :topright, framestyle = :box,
-              label = L"\hat f(p)", title = @sprintf("γ = %.1f    O_%d = %.4f", γ, N, O))
+    pl = plot_theoretical_sf(:XY, γ; R, f, title = @sprintf("γ = %.1f    O_%d = %.4f", γ, N, O))
+    p = sf_grid(:XY)
+    S = S_reg(:XY, γ, p; R, f)          # m² = 0: this is the full f̂ (cheap to recompute from f)
+    φ̂ = fejer_hat(N, p; p0)
     plot!(pl, p, φ̂; fillrange = 0, fillalpha = 0.10, lw = 1.5, ls = :dash, color = :black,
           label = "Fejér kernel N=$N, p0=$p0")
     plot!(pl, p, S .* φ̂; fillrange = 0, fillalpha = 0.35, lw = 0, color = :firebrick,
@@ -146,11 +172,14 @@ function xy_panel(γ; N = 8, R = 400, p0 = 0.5)
     return pl
 end
 
-function figure_panels(model = :TFIM; N = 8, vals = model == :XY ? [0.0, 0.5, 1.5] : [0.9, 1.0, 2.0])
+"""One panel per parameter value in `vals`. `fejer = true` adds the Fejér kernel and O_N to each panel
+(saved as <model>_panels_fejer_<date>.png); `fejer = false` draws the structure factor alone
+(saved as <model>_panels_<date>.png)."""
+function figure_panels(model = :TFIM; N = 8, vals = model == :XY ? [0.0, 0.5, 1.5] : [0.9, 1.0, 2.0], fejer = true)
     panel = model == :TFIM ? tfim_panel : model == :XY ? xy_panel : error("Unknown model $model")
-    plt = plot((panel(θ; N = N) for θ in vals)...;
+    plt = plot((panel(θ; N = N, fejer = fejer) for θ in vals)...;
                layout = (1, length(vals)), size = (530 * length(vals), 480), margin = 6Plots.mm)
-    savefig(plt, output_path("$(lowercase(string(model)))_panels_fejer_$(timestamp()).png"))
+    savefig(plt, output_path("$(lowercase(string(model)))_panels$(fejer ? "_fejer" : "")_$(timestamp()).png"))
     return plt
 end
 
@@ -162,8 +191,8 @@ function figure_overlap(model = :TFIM; Ns = [2, 4, 8, 16, 32, 64], θs = range(M
     info = MODELS[model]
     Nmax = maximum(Ns)
     F = [corr(model, θ, Nmax) for θ in θs]           # one correlation sweep per θ, reused for all N
-    plt = plot(xlabel = info.label, ylabel = L"O_N = \sum_x \varphi_N(x) f(x)",
-               title = "$model: SDP target values (Fejér, p0 = $p0)", size = (700, 500), framestyle = :box)
+    plt = plot(xlabel = info.label, ylabel = L"(\hat f, \hat{\varphi_N}) = \sum_x f(x)\varphi_N(x)",
+               title = "$model: Exact overlaps (Fejér centered at p=$p0)", size = (700, 500), framestyle = :box)
     cols = palette(:viridis, length(Ns) + 1)
     for (i, N) in enumerate(Ns)
         plot!(plt, θs, [overlap(model, θ, N; p0, f = F[j]) for (j, θ) in enumerate(θs)];
@@ -196,21 +225,23 @@ function table_theoretical(model = :TFIM; N_list = [1,2,3], θ_list = MODELS[mod
     return filename
 end
 
-"""Certified bounds on (f̂, φ̂_N) for several N and θ, stored in plots/table_numerical_<model>_<date>.csv.
-Columns: θ, lo_N1, hi_N1, lo_N2, hi_N2, ..."""
+"""Certified bounds on (f̂, φ̂_N) for several N and θ, stored in plots/table_numerical_<model>_<date>.csv,
+or plots/table_numerical_strings_<model>_<date>.csv with `string_op = true` (string operator on the
+central bond, see `Relaxation`). Columns: θ, lo_N1, hi_N1, lo_N2, hi_N2, ..."""
 function table_numerical(model = :TFIM; N_list = [1,2,3], θ_list = MODELS[model].range, p0 = MODELS[model].p0,
-                         L = 7, verbose = false, optimizer = OPTIMIZER)
+                         L = 7, string_op = false, verbose = false, optimizer = OPTIMIZER)
     @assert L ≥ 2maximum(N_list) + 1 "table_numerical: L must be at least 2N+1 for the largest N in N_list"
-    filename = output_path("table_numerical_$(model)_$(timestamp()).csv")
+    filename = output_path("table_numerical_$(string_op ? "strings_" : "")$(model)_$(timestamp()).csv")
 
     data = zeros(Float64, length(θ_list), length(N_list), 2)
     for (j, θ) in enumerate(θ_list)
         system = lattice(model, θ)
         for (i, N) in enumerate(N_list)
-            verbose && print("Computing bounds for θ=$(θ), N=$(N), L=$(L)...")
+            verbose && print("Computing bounds for θ=$(θ), N=$(N), L=$(L)$(string_op ? ", strings" : "")...")
             tf = tf_fejer(N, p0)
             (lo, hi), _ = compute_bounds(StructureFactor_Problem(system, tf),
-                                    Relaxation(L = L, d = 2, use_translation=true); optimizer, verbose = false)
+                                    Relaxation(L = L, d = 2, use_translation = true, string_op = string_op);
+                                    optimizer, verbose = false)
             data[j, i, 1] = lo
             data[j, i, 2] = hi
             verbose && println("done: [$(lo), $(hi)]")
@@ -267,33 +298,41 @@ function latest_table(prefix; dir = PLOTS_DIR)
 end
 
 """
-    plot_bounds_vs_theory(model = :TFIM, theo_file = :latest, num_file = :latest; Ns = nothing, save = true, L = 7)
+    plot_bounds_vs_theory(model = :TFIM, theo_file = :latest, num_file = :latest; Ns = nothing, save = true, L = 7,
+                          strings_file = nothing)
 
 One shaded band [lo, hi] per N from the numerical table, with the exact overlap O_N(θ)
 from the theoretical table as a dashed line of the same colour.
 Pass `:latest` (default) to use the most recent table of each kind for `model` in plots/,
 or a path to use a specific file. `Ns` selects which N to plot (default: all N of the numerical table).
-`L` is only used in the title.
+`L` is only used in the title. With `strings_file` (`:latest` or a path), the bounds of a table written by
+`table_numerical(model; string_op = true)` are drawn on top, in the same colour with a darker fill.
 """
-function plot_bounds_vs_theory(model = :TFIM, theo_file = :latest, num_file = :latest; Ns = nothing, save = true, L = 7)
+function plot_bounds_vs_theory(model = :TFIM, theo_file = :latest, num_file = :latest; Ns = nothing, save = true, L = 7,
+                               strings_file = nothing)
     info = MODELS[model]
-    theo_file === :latest && (theo_file = latest_table("table_theoretical_$(model)_"))
-    num_file  === :latest && (num_file  = latest_table("table_numerical_$(model)_"))
+    theo_file    === :latest && (theo_file    = latest_table("table_theoretical_$(model)_"))
+    num_file     === :latest && (num_file     = latest_table("table_numerical_$(model)_"))
+    strings_file === :latest && (strings_file = latest_table("table_numerical_strings_$(model)_"))
     println("Theoretical table: $theo_file\nNumerical table:   $num_file")
+    strings_file === nothing || println("With strings:      $strings_file")
 
     th, nu = read_table(theo_file), read_table(num_file)
+    bands = [(nu, "bounds", 0.25)]                       # (table, label, fill opacity)
+    strings_file === nothing || push!(bands, (read_table(strings_file), "bounds with strings", 0.55))
     Ns = something(Ns, nu.N)
     cols = palette(:viridis, length(Ns) + 1)
 
     plt = plot(xlabel = info.label, ylabel = L"(\hat f, \hat\varphi_N)",
-               title = "$(info.title): certified bounds vs theoretical L=$L", legend = :topright,
+               title = "$(info.title): certified bounds vs exact (L=$L)", legend = :topright,
                framestyle = :box, size = (700, 500), dpi = 150)
     for (k, N) in enumerate(Ns)
-        j = findfirst(==(N), nu.N)
-        if j !== nothing
-            plot!(plt, nu.g, nu.lo[:, j]; fillrange = nu.hi[:, j], fillalpha = 0.25, lw = 1,
-                  color = cols[k], marker = :circle, ms = 2, msw = 0, label = "bounds, N = $N")
-            plot!(plt, nu.g, nu.hi[:, j]; lw = 1, color = cols[k], marker = :circle, ms = 2, msw = 0, label = "")
+        for (tab, label, alpha) in bands
+            j = findfirst(==(N), tab.N)
+            j === nothing && continue
+            plot!(plt, tab.g, tab.lo[:, j]; fillrange = tab.hi[:, j], fillalpha = alpha, lw = 1,
+                  color = cols[k], marker = :circle, ms = 2, msw = 0, label = "$label, N = $N")
+            plot!(plt, tab.g, tab.hi[:, j]; lw = 1, color = cols[k], marker = :circle, ms = 2, msw = 0, label = "")
         end
         j = findfirst(==(N), th.N)
         j === nothing || plot!(plt, th.g, th.values[:, j]; lw = 2, ls = :dash, color = cols[k],
@@ -311,30 +350,35 @@ end
 # 5. Certified bounds on ⟨Z₀Z₁⟩ for the TFIM vs g, for several relaxation levels, vs the exact value
 # =====================================================================================================
 
-"""`Ld_list` holds tuples (L, d, rdm_size); rdm_size = 0 means no RDM constraints."""
+"""`Ld_list` holds tuples (L, d, rdm_size) or (L, d, rdm_size, string_op); rdm_size = 0 means no RDM
+constraints, string_op = true adds the string operator on the central bond (default false)."""
 function figure_correlator_vs_g(; g_list = range(start = 0.1, stop = 2.0, length = 20),
-                                Ld_list = ((3, 2, 0), (5, 2, 0), (7, 2, 0), (7, 2, 4)),
+                                Ld_list = ((3, 2, 0), (5, 2, 0), (7, 2, 0), (7, 2, 4), (7, 2, 0, true)),
                                 kms = CommutatorKMS(),   # or AnticommutatorKMS()
                                 optimizer = OPTIMIZER)
+    levels = [(lvl[1], lvl[2], lvl[3], length(lvl) ≥ 4 && lvl[4]) for lvl in Ld_list]   # (L, d, rdm_size, string_op)
+    level_label(L, d, rdm_size, string_op) =
+        "L = $L, d = $d" * (rdm_size > 0 ? ", RDM size $rdm_size" : "") * (string_op ? ", strings" : "")
+
     # Compute the bounds
-    all_results = zeros(Float64, length(g_list), length(Ld_list), 2)  # g, (L,d,rdm_size), (lo, hi)
+    all_results = zeros(Float64, length(g_list), length(levels), 2)  # g, (L,d,rdm_size,string_op), (lo, hi)
     for (ig, g) in enumerate(g_list)
         prob = StructureFactor_Problem(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, g)), tf_single_correlator(1))
-        for (ild, (L, d, rdm_size)) in enumerate(Ld_list)
-            t = @elapsed (lo, hi), _ = compute_bounds(prob, Relaxation(; L, d, kms, rdm_size); optimizer, verbose = false)
-            @printf("g = %.2f, L = %d, d = %d, rdm_size = %d : [%.7f, %.7f]  %.1f s\n", g, L, d, rdm_size, lo, hi, t)
+        for (ild, (L, d, rdm_size, string_op)) in enumerate(levels)
+            t = @elapsed (lo, hi), _ = compute_bounds(prob, Relaxation(; L, d, kms, rdm_size, string_op); optimizer, verbose = false)
+            @printf("g = %.2f, %s : [%.7f, %.7f]  %.1f s\n", g, level_label(L, d, rdm_size, string_op), lo, hi, t)
             all_results[ig, ild, :] = [lo, hi]
         end
     end
 
     # Plot: one shaded band [lo, hi] per relaxation level, plus the exact value
-    colors = palette(:viridis, length(Ld_list) + 1)
+    colors = palette(:viridis, length(levels) + 1)
     p = plot(xlabel = "g", ylabel = raw"$\langle Z_0 Z_1 \rangle$", title = raw"TFIM (J = 1): certified bounds on $\langle Z_0 Z_1 \rangle$",
              legend = :bottomright, framestyle = :box, size = (450, 450), dpi = 150)
-    for (ild, (L, d, rdm_size)) in enumerate(Ld_list)
+    for (ild, level) in enumerate(levels)
         lo, hi = all_results[:, ild, 1], all_results[:, ild, 2]
         plot!(p, g_list, lo; fillrange = hi, fillalpha = 0.25, color = colors[ild],
-              lw = 1.5, marker = :circle, ms = 3, msw = 0, label = "L = $L, d = $d" * (rdm_size > 0 ? ", RDM size $rdm_size" : ""))
+              lw = 1.5, marker = :circle, ms = 3, msw = 0, label = level_label(level...))
         plot!(p, g_list, hi; color = colors[ild], lw = 1.5, marker = :circle, ms = 3, msw = 0, label = "")
     end
     g_fine = range(first(g_list), last(g_list), length = 300)
@@ -355,12 +399,16 @@ end
 
 # tfim_selfcheck()
 # xy_selfcheck()
+# plot_theoretical_sf(:TFIM, 0.5);  plot_theoretical_sf(:XY, 0.3)      # structure factor alone
 # figure_panels(:TFIM; N = 12, vals = [0.8, 1.0, 2.5])
 # figure_panels(:XY; N = 8)
+# figure_panels(:TFIM; fejer = false)                                    # structure factor alone
 # figure_overlap(:TFIM)
 # figure_overlap(:XY)
 
 # table_theoretical(:TFIM);  table_numerical(:TFIM; verbose = true);  plot_bounds_vs_theory(:TFIM)
 # table_theoretical(:XY);    table_numerical(:XY;   verbose = true);  plot_bounds_vs_theory(:XY)
 # plot_bounds_vs_theory(:TFIM, joinpath(PLOTS_DIR, "table_theoretical_0810_17h37.csv"))   # specific theoretical, latest numerical
-# figure_correlator_vs_g()
+# table_numerical(:TFIM; string_op = true, verbose = true);  plot_bounds_vs_theory(:TFIM; strings_file = :latest)   # with vs without strings
+# table_numerical(:XY;   string_op = true, verbose = true);  plot_bounds_vs_theory(:XY;   strings_file = :latest)
+# figure_correlator_vs_g()                                                # last level (7, 2, 0, true) uses strings

@@ -57,40 +57,45 @@ end
 
 """
     sf_sweep_table(system; N_list = [3, 4], p_list = range(0, 0.5, length = 21), Ld_list = [(7, 2), (9, 2)],
-                   relaxation = (L, d) -> Relaxation(; L, d, use_translation = true), optimizer, verbose = true)
+                   string_op_list = [false],
+                   relaxation = (L, d, string_op) -> Relaxation(; L, d, use_translation = true, string_op),
+                   optimizer, verbose = true)
 
-Compute the exact value and the certified bounds of (f ⋆ ϕ_N)(p) for every N in `N_list`, p in `p_list`
-and relaxation level (L, d) in `Ld_list`, and store them in plots/sf_sweep_<model>_<θ>_<date>.csv.
+Compute the exact value and the certified bounds of (f ⋆ ϕ_N)(p) for every N in `N_list`, p in `p_list`,
+relaxation level (L, d) in `Ld_list` and `string_op` in `string_op_list` (`true`: string operator on the
+central bond, see `Relaxation`), and store them in plots/sf_sweep_<model>_<θ>_<date>.csv.
+Use `string_op_list = [false, true]` to compare the bounds without and with strings.
 Levels with L < 2N+1 are skipped for that N (the test function does not fit in the window).
 Since f̂ and the Fejér kernel are even, p ∈ [0, 1/2] is enough: `plot_sf_sweep` mirrors the data to p < 0.
 
-One row per (N, L, d, p), with columns `model,J,theta,N,L,d,p,th,lo,hi`. Rows are written as soon as
-they are computed, so an interrupted run leaves a usable (partial) file. Returns the file name.
+One row per (N, L, d, string_op, p), with columns `model,J,theta,N,L,d,string_op,p,th,lo,hi` (string_op
+written as 0/1). Rows are written as soon as they are computed, so an interrupted run leaves a usable
+(partial) file. Returns the file name.
 """
 function sf_sweep_table(system::Spin_Lattice_1D; N_list = [3, 4], p_list = range(0, 0.5, length = 21),
-                        Ld_list = [(7, 2), (9, 2)],
-                        relaxation = (L, d) -> Relaxation(; L, d, use_translation = true),
+                        Ld_list = [(7, 2), (9, 2)], string_op_list = [false],
+                        relaxation = (L, d, string_op) -> Relaxation(; L, d, use_translation = true, string_op),
                         optimizer = optimizer, verbose = true)
     model, J, θ = model_params(system)
     p_list = collect(p_list)
     filename = joinpath(mkpath(PLOTS_DIR), "sf_sweep_$(model)_$(θ)_$(Libc.strftime("%d%m_%Hh%M", time())).csv")
 
     open(filename, "w") do io
-        println(io, "model,J,theta,N,L,d,p,th,lo,hi")
+        println(io, "model,J,theta,N,L,d,string_op,p,th,lo,hi")
         for N in N_list
             th = convolution_th(system, N, p_list)
-            for (L, d) in Ld_list
+            for (L, d) in Ld_list, string_op in string_op_list
                 if L < 2N + 1
                     @warn "sf_sweep_table: skipping (L, d) = ($L, $d) for N = $N, need L ≥ $(2N + 1)"
                     continue
                 end
-                relax = relaxation(L, d)
+                relax = relaxation(L, d, string_op)
                 for (ip, p) in enumerate(p_list)
                     t = @elapsed bounds = convolution_bounds(system, N, [p], relax; optimizer)
                     lo, hi = bounds[1, 1], bounds[1, 2]
-                    verbose && @printf("N = %d, L = %d, d = %d, p = %.4f : [%.7f, %.7f]  exact %.7f  %.1f s\n",
-                                       N, L, d, p, lo, hi, th[ip], t)
-                    println(io, join((model, J, θ, N, L, d, p, th[ip], lo, hi), ','))
+                    verbose && @printf("N = %d, L = %d, d = %d%s, p = %.4f : [%.7f, %.7f]  exact %.7f  %.1f s\n",
+                                       N, L, d, string_op ? ", strings" : "", p, lo, hi, th[ip], t)
+                    println(io, join((model, J, θ, N, L, d, Int(string_op), p, th[ip], lo, hi), ','))
                     flush(io)
                 end
             end
@@ -142,21 +147,25 @@ end
 
 Read a table written by `sf_sweep_table` and draw one row of panels: the exact structure factor f̂
 (with its Dirac peak), then for each N of the table the exact smoothed version (f ⋆ ϕ_N)(p) as a dashed
-line, with one shaded band [lo, hi] of certified bounds per relaxation level (L, d).
+line, with one shaded band [lo, hi] of certified bounds per relaxation level (L, d, string_op).
 `:latest` uses the most recent sf_sweep_*.csv file of plots/. The figure is saved in plots/ if `save`.
 All panels share the y-range `ylims` (the smoothed values lie in [0, 1], the regular part of f̂ may exceed 1).
+Tables written before the `string_op` column existed are read as `string_op = false`.
 """
 function plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true)
     filename === :latest && (filename = latest_sf_sweep())
     println("Table: $filename")
-    M, _ = readdlm(filename, ','; header = true)        # columns: model, J, theta, N, L, d, p, th, lo, hi
-    model, J, θ = string(M[1, 1]), Float64(M[1, 2]), Float64(M[1, 3])
+    M, hdr = readdlm(filename, ','; header = true)      # columns: model, J, theta, N, L, d, [string_op,] p, th, lo, hi
+    col = Dict(string(h) => k for (k, h) in enumerate(vec(hdr)))
+    column(name) = M[:, col[name]]
+    model, J, θ = string(M[1, col["model"]]), Float64(M[1, col["J"]]), Float64(M[1, col["theta"]])
     system = system_from_params(model, J, θ)
-    Ns, Ls, ds = Int.(M[:, 4]), Int.(M[:, 5]), Int.(M[:, 6])
-    p, th, lo, hi = (Float64.(M[:, k]) for k in 7:10)
+    Ns, Ls, ds = Int.(column("N")), Int.(column("L")), Int.(column("d"))
+    ss = haskey(col, "string_op") ? Int.(column("string_op")) .== 1 : falses(size(M, 1))
+    p, th, lo, hi = (Float64.(column(c)) for c in ("p", "th", "lo", "hi"))
 
     N_list  = unique(Ns)
-    Ld_list = unique(collect(zip(Ls, ds)))               # same colour for a level (L, d) in all panels
+    Ld_list = unique(collect(zip(Ls, ds, ss)))           # same colour for a level (L, d, string_op) in all panels
     colors  = palette(:viridis, length(Ld_list) + 1)
     param   = model == "TFIM" ? "g" : "γ"
 
@@ -164,14 +173,14 @@ function plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true)
     for N in N_list
         pl = plot(xlabel = L"p", ylabel = L"(\hat f \star \hat\varphi_N)(p)", title = "N = $N",
                   xlims = (-0.5, 0.5), ylims = ylims, legend = :topright, framestyle = :box)
-        for (k, (L, d)) in enumerate(Ld_list)
-            rows = findall(i -> Ns[i] == N && Ls[i] == L && ds[i] == d, eachindex(Ns))
+        for (k, (L, d, s)) in enumerate(Ld_list)
+            rows = findall(i -> Ns[i] == N && Ls[i] == L && ds[i] == d && ss[i] == s, eachindex(Ns))
             isempty(rows) && continue
             rows = rows[sortperm(p[rows])]
             pm, lom = mirror(p[rows], lo[rows])
             _,  him = mirror(p[rows], hi[rows])
             plot!(pl, pm, lom; fillrange = him, fillalpha = 0.25, lw = 1, color = colors[k],
-                  marker = :circle, ms = 2, msw = 0, label = "bounds, L = $L, d = $d")
+                  marker = :circle, ms = 2, msw = 0, label = "bounds, L = $L, d = $d" * (s ? ", strings" : ""))
             plot!(pl, pm, him; lw = 1, color = colors[k], marker = :circle, ms = 2, msw = 0, label = "")
         end
         # exact values: identical for all levels (L, d), take each p once
@@ -193,6 +202,7 @@ function plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true)
 end
 
 # sf_sweep_table(system)      # long: one SDP per (N, L, d, p)
+# sf_sweep_table(system; string_op_list = [false, true])   # twice as many SDPs: without and with strings
 # plot_sf_sweep()             # most recent table of plots/
 
 
