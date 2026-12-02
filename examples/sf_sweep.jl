@@ -143,7 +143,7 @@ function panel_exact(system, title; R = 400, ylims = (0.0, 1.0))
 end
 
 """
-    plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true)
+    plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true, string_op = nothing)
 
 Read a table written by `sf_sweep_table` and draw one row of panels: the exact structure factor f̂
 (with its Dirac peak), then for each N of the table the exact smoothed version (f ⋆ ϕ_N)(p) as a dashed
@@ -151,8 +151,9 @@ line, with one shaded band [lo, hi] of certified bounds per relaxation level (L,
 `:latest` uses the most recent sf_sweep_*.csv file of plots/. The figure is saved in plots/ if `save`.
 All panels share the y-range `ylims` (the smoothed values lie in [0, 1], the regular part of f̂ may exceed 1).
 Tables written before the `string_op` column existed are read as `string_op = false`.
+`string_op = true` (resp. `false`) draws only the bands with (resp. without) strings; `nothing` draws all.
 """
-function plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true)
+function plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true, string_op = nothing)
     filename === :latest && (filename = latest_sf_sweep())
     println("Table: $filename")
     M, hdr = readdlm(filename, ','; header = true)      # columns: model, J, theta, N, L, d, [string_op,] p, th, lo, hi
@@ -166,6 +167,8 @@ function plot_sf_sweep(filename = :latest; ylims = (0.0, 1.0), save = true)
 
     N_list  = unique(Ns)
     Ld_list = unique(collect(zip(Ls, ds, ss)))           # same colour for a level (L, d, string_op) in all panels
+    string_op === nothing || filter!(lvl -> lvl[3] == string_op, Ld_list)
+    isempty(Ld_list) && error("plot_sf_sweep: no level with string_op = $string_op in $filename")
     colors  = palette(:viridis, length(Ld_list) + 1)
     param   = model == "TFIM" ? "g" : "γ"
 
@@ -204,5 +207,6 @@ end
 # sf_sweep_table(system)      # long: one SDP per (N, L, d, p)
 # sf_sweep_table(system; string_op_list = [false, true])   # twice as many SDPs: without and with strings
 # plot_sf_sweep()             # most recent table of plots/
+# plot_sf_sweep(; string_op = true)                        # only the bands with strings
 
 

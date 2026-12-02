@@ -27,6 +27,14 @@ Manifest*.toml
 LocalPreferences.toml
 JuliaLocalPreferences.toml
 
-# Generated tables and figures: ignored by default, keep one with `git add -f plots/<file>`
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Generated tables and figures: ignored by default, except the reference tables listed below
 plots/*.csv
 plots/*.png
+# structure-factor sweep, TFIM g = 0.9, with and without strings
+!plots/sf_sweep_TFIM_0.9_0112_18h55.csv
+# certified bounds (TFIM, L = 11, N = 3, 5) and the matching exact overlaps
+!plots/table_numerical_TFIM_L11_0212_10h03.csv
+!plots/table_theoretical_TFIM_0212_09h57.csv

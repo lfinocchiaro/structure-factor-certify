@@ -23,6 +23,7 @@ Sections
   3. Tables:  table_theoretical (exact O_N),  table_numerical (SDP bounds, Mosek; string_op = true for strings)
   4. Joint plot of the two tables:                        plot_bounds_vs_theory (strings_file: overlay with strings)
   5. Bounds on ⟨Z₀Z₁⟩ for the TFIM vs g, several relaxations: figure_correlator_vs_g
+  6. Gap upper − lower bound on a log scale, per L, without/with strings: plot_bound_gap
 
 Usage (from the repository root, `julia --project=examples`):
   include("examples/chains_1d_plots.jl")
@@ -173,21 +174,22 @@ function xy_panel(γ; N = 8, R = 400, p0 = 0.5, fejer = true)
 end
 
 """One panel per parameter value in `vals`. `fejer = true` adds the Fejér kernel and O_N to each panel
-(saved as <model>_panels_fejer_<date>.png); `fejer = false` draws the structure factor alone
-(saved as <model>_panels_<date>.png)."""
-function figure_panels(model = :TFIM; N = 8, vals = model == :XY ? [0.0, 0.5, 1.5] : [0.9, 1.0, 2.0], fejer = true)
+(saved as <model>_panels_fejer_<date>.png if `save`); `fejer = false` draws the structure factor alone
+(saved as <model>_panels_<date>.png if `save`)."""
+function figure_panels(model = :TFIM; N = 8, vals = model == :XY ? [0.0, 0.5, 1.5] : [0.9, 1.0, 2.0], fejer = true,
+                       save = true)
     panel = model == :TFIM ? tfim_panel : model == :XY ? xy_panel : error("Unknown model $model")
     plt = plot((panel(θ; N = N, fejer = fejer) for θ in vals)...;
                layout = (1, length(vals)), size = (530 * length(vals), 480), margin = 6Plots.mm)
-    savefig(plt, output_path("$(lowercase(string(model)))_panels$(fejer ? "_fejer" : "")_$(timestamp()).png"))
+    save && savefig(plt, output_path("$(lowercase(string(model)))_panels$(fejer ? "_fejer" : "")_$(timestamp()).png"))
     return plt
 end
 
 # ---------------- Figure 2: target overlaps vs parameter ----------------
 """O_N(θ) for several N. For N → ∞ the overlap tends to the Dirac weight at p0 (φ̂_N(p0) = 1 but ∫ φ̂_N → 0):
-m² for the TFIM at p0 = 0, and 0 for the XY model, which is not drawn."""
+m² for the TFIM at p0 = 0, and 0 for the XY model, which is not drawn. Saved in plots/ if `save`."""
 function figure_overlap(model = :TFIM; Ns = [2, 4, 8, 16, 32, 64], θs = range(MODELS[model].range[1], MODELS[model].range[end], length = 120),
-                        p0 = MODELS[model].p0)
+                        p0 = MODELS[model].p0, save = true)
     info = MODELS[model]
     Nmax = maximum(Ns)
     F = [corr(model, θ, Nmax) for θ in θs]           # one correlation sweep per θ, reused for all N
@@ -201,7 +203,7 @@ function figure_overlap(model = :TFIM; Ns = [2, 4, 8, 16, 32, 64], θs = range(M
     if model == :TFIM && iszero(p0)
         plot!(plt, θs, tfim_m2.(θs); lw = 2.5, ls = :dash, color = :black, label = L"N\to\infty:\ (1-g^2)^{1/4}")
     end
-    savefig(plt, output_path("$(lowercase(string(model)))_overlap_p0_$(p0)_$(timestamp()).png"))
+    save && savefig(plt, output_path("$(lowercase(string(model)))_overlap_p0_$(p0)_$(timestamp()).png"))
     return plt
 end
 
@@ -225,13 +227,13 @@ function table_theoretical(model = :TFIM; N_list = [1,2,3], θ_list = MODELS[mod
     return filename
 end
 
-"""Certified bounds on (f̂, φ̂_N) for several N and θ, stored in plots/table_numerical_<model>_<date>.csv,
-or plots/table_numerical_strings_<model>_<date>.csv with `string_op = true` (string operator on the
+"""Certified bounds on (f̂, φ̂_N) for several N and θ, stored in plots/table_numerical_<model>_L<L>_<date>.csv,
+or plots/table_numerical_strings_<model>_L<L>_<date>.csv with `string_op = true` (string operator on the
 central bond, see `Relaxation`). Columns: θ, lo_N1, hi_N1, lo_N2, hi_N2, ..."""
 function table_numerical(model = :TFIM; N_list = [1,2,3], θ_list = MODELS[model].range, p0 = MODELS[model].p0,
                          L = 7, string_op = false, verbose = false, optimizer = OPTIMIZER)
     @assert L ≥ 2maximum(N_list) + 1 "table_numerical: L must be at least 2N+1 for the largest N in N_list"
-    filename = output_path("table_numerical_$(string_op ? "strings_" : "")$(model)_$(timestamp()).csv")
+    filename = output_path("table_numerical_$(string_op ? "strings_" : "")$(model)_L$(L)_$(timestamp()).csv")
 
     data = zeros(Float64, length(θ_list), length(N_list), 2)
     for (j, θ) in enumerate(θ_list)
@@ -305,22 +307,28 @@ One shaded band [lo, hi] per N from the numerical table, with the exact overlap 
 from the theoretical table as a dashed line of the same colour.
 Pass `:latest` (default) to use the most recent table of each kind for `model` in plots/,
 or a path to use a specific file. `Ns` selects which N to plot (default: all N of the numerical table).
-`L` is only used in the title. With `strings_file` (`:latest` or a path), the bounds of a table written by
+`L` is only used in the title and the name of the saved figure (to pick the tables of one L, pass e.g.
+`latest_table("table_numerical_TFIM_L9_")`). With `strings_file` (`:latest` or a path), the bounds of a table written by
 `table_numerical(model; string_op = true)` are drawn on top, in the same colour with a darker fill.
+With `num_file = nothing`, only the bounds with strings are drawn (then `strings_file` is required).
 """
 function plot_bounds_vs_theory(model = :TFIM, theo_file = :latest, num_file = :latest; Ns = nothing, save = true, L = 7,
                                strings_file = nothing)
     info = MODELS[model]
+    num_file === nothing && strings_file === nothing &&
+        error("plot_bounds_vs_theory: num_file = nothing needs a strings_file")
     theo_file    === :latest && (theo_file    = latest_table("table_theoretical_$(model)_"))
     num_file     === :latest && (num_file     = latest_table("table_numerical_$(model)_"))
     strings_file === :latest && (strings_file = latest_table("table_numerical_strings_$(model)_"))
-    println("Theoretical table: $theo_file\nNumerical table:   $num_file")
+    println("Theoretical table: $theo_file")
+    num_file     === nothing || println("Numerical table:   $num_file")
     strings_file === nothing || println("With strings:      $strings_file")
 
-    th, nu = read_table(theo_file), read_table(num_file)
-    bands = [(nu, "bounds", 0.25)]                       # (table, label, fill opacity)
+    th = read_table(theo_file)
+    bands = Tuple{Any,String,Float64}[]                  # (table, label, fill opacity)
+    num_file     === nothing || push!(bands, (read_table(num_file), "bounds", 0.25))
     strings_file === nothing || push!(bands, (read_table(strings_file), "bounds with strings", 0.55))
-    Ns = something(Ns, nu.N)
+    Ns = something(Ns, first(bands)[1].N)
     cols = palette(:viridis, length(Ns) + 1)
 
     plt = plot(xlabel = info.label, ylabel = L"(\hat f, \hat\varphi_N)",
@@ -341,7 +349,7 @@ function plot_bounds_vs_theory(model = :TFIM, theo_file = :latest, num_file = :l
     vline!(plt, [info.crit]; color = :gray, ls = :dot, label = "")   # critical point
     plot!(plt; ylims = info.ylims)   # the attribute accepts :auto, ylims!(plt, ::Symbol) does not
 
-    save && savefig(plt, output_path("$(lowercase(string(model)))_bounds_vs_exact_$(timestamp()).png"))
+    save && savefig(plt, output_path("$(lowercase(string(model)))_bounds_vs_exact_L$(L)_$(timestamp()).png"))
     return plt
 end
 
@@ -351,11 +359,12 @@ end
 # =====================================================================================================
 
 """`Ld_list` holds tuples (L, d, rdm_size) or (L, d, rdm_size, string_op); rdm_size = 0 means no RDM
-constraints, string_op = true adds the string operator on the central bond (default false)."""
+constraints, string_op = true adds the string operator on the central bond (default false).
+The figure is saved in plots/ if `save`."""
 function figure_correlator_vs_g(; g_list = range(start = 0.1, stop = 2.0, length = 20),
                                 Ld_list = ((3, 2, 0), (5, 2, 0), (7, 2, 0), (7, 2, 4), (7, 2, 0, true)),
                                 kms = CommutatorKMS(),   # or AnticommutatorKMS()
-                                optimizer = OPTIMIZER)
+                                optimizer = OPTIMIZER, save = true)
     levels = [(lvl[1], lvl[2], lvl[3], length(lvl) ≥ 4 && lvl[4]) for lvl in Ld_list]   # (L, d, rdm_size, string_op)
     level_label(L, d, rdm_size, string_op) =
         "L = $L, d = $d" * (rdm_size > 0 ? ", RDM size $rdm_size" : "") * (string_op ? ", strings" : "")
@@ -386,10 +395,72 @@ function figure_correlator_vs_g(; g_list = range(start = 0.1, stop = 2.0, length
           label = "exact (thermodynamic limit)")
     vline!(p, [1.0]; color = :gray, ls = :dot, label = "")   # critical point g = 1
 
-    filename = output_path("tfim_correlator_vs_g_$(timestamp()).png")
-    savefig(p, filename)
-    println("Figure saved to $filename")
+    if save
+        filename = output_path("tfim_correlator_vs_g_$(timestamp()).png")
+        savefig(p, filename)
+        println("Figure saved to $filename")
+    end
     return p
+end
+
+
+# =====================================================================================================
+# 6. Gap between the certified bounds on a log scale, without and with strings (reads the CSV tables, no solver)
+# =====================================================================================================
+
+"`latest_table(prefix)`, or `nothing` if plots/ has no non-empty `<prefix>*.csv` file."
+function latest_table_or_nothing(prefix)
+    try
+        return latest_table(prefix)
+    catch e
+        e isa ErrorException || rethrow()
+        return nothing
+    end
+end
+
+"""
+    plot_bound_gap(model = :TFIM; N = 3, Ls = (7, 9, 11), without_strings = true, gap_floor = 1e-9,
+                   legend = :bottomright, save = true)
+
+Gap hi - lo between the certified bounds on (f̂, φ̂_N) as a function of θ, on a log scale: for each L
+of `Ls`, a solid line with strings and, if `without_strings`, a dashed line without strings, in the same
+colour. Reads the most recent tables plots/table_numerical_strings_<model>_L<L>_*.csv and
+plots/table_numerical_<model>_L<L>_*.csv (written by `table_numerical(model; L, N_list, string_op)`); a
+missing table, or one without N, is skipped with a message. Gaps below `gap_floor` (solver precision; they
+can be slightly negative) are drawn at `gap_floor`. The figure is saved in plots/ if `save`.
+"""
+function plot_bound_gap(model = :TFIM; N = 3, Ls = (7, 9, 11), without_strings = true, gap_floor = 1e-9,
+                        legend = :bottomright, save = true)
+    info = MODELS[model]
+    cols = palette(:viridis, length(Ls) + 1)
+    plt = plot(xlabel = info.label, ylabel = "upper bound − lower bound", yscale = :log10,
+               title = "$(info.title): gap between the bounds, N = $N", legend = legend,
+               framestyle = :box, size = (700, 500), dpi = 150)
+    n_curves = 0
+    for (k, L) in enumerate(Ls), string_op in (without_strings ? (false, true) : (true,))
+        prefix = "table_numerical_$(string_op ? "strings_" : "")$(model)_L$(L)_"
+        file = latest_table_or_nothing(prefix)
+        if file === nothing
+            println("No table $(prefix)*.csv in plots/: skipped")
+            continue
+        end
+        tab = read_table(file)
+        j = findfirst(==(N), tab.N)
+        if j === nothing
+            println("No N = $N in $file: skipped")
+            continue
+        end
+        println("L = $L, $(string_op ? "with" : "without") strings: $file")
+        gap = max.(tab.hi[:, j] .- tab.lo[:, j], gap_floor)
+        plot!(plt, tab.g, gap; lw = 1.5, ls = string_op ? :solid : :dash, color = cols[k],
+              marker = :circle, ms = 2, msw = 0, label = "L = $L, " * (string_op ? "with strings" : "without strings"))
+        n_curves += 1
+    end
+    n_curves == 0 && error("plot_bound_gap: no table with N = $N for $model and L ∈ $Ls in $PLOTS_DIR")
+    vline!(plt, [info.crit]; color = :gray, ls = :dot, label = "")   # critical point
+
+    save && savefig(plt, output_path("$(lowercase(string(model)))_bound_gap_N$(N)_$(timestamp()).png"))
+    return plt
 end
 
 
@@ -412,3 +483,4 @@ end
 # table_numerical(:TFIM; string_op = true, verbose = true);  plot_bounds_vs_theory(:TFIM; strings_file = :latest)   # with vs without strings
 # table_numerical(:XY;   string_op = true, verbose = true);  plot_bounds_vs_theory(:XY;   strings_file = :latest)
 # figure_correlator_vs_g()                                                # last level (7, 2, 0, true) uses strings
+# plot_bound_gap(:TFIM; N = 3);  plot_bound_gap(:TFIM; N = 5, Ls = (11,))   # log-scale gap, latest tables of each L

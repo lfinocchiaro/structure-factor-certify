@@ -2,7 +2,7 @@
 
 Package used to produce numerical results and plots for the project "Convergent hierarchy of bounds for the structure factor of spin systems".
 
-We acknowledge the use of generative AI (Anthropic Claude Opus 5.5 "Medium") for building the package from unpolished code and notes. While most functionalities were working in our test environment before giving it to the AI, the optimizations found by the agent (the `symmetries.jl` part) allowed for considerable speed-up for the plot generation.
+We acknowledge the use of generative AI (Anthropic Claude Opus 5.5) for building the package from unpolished code and notes. While most functionalities were working in our test environment before giving it to the AI, the optimizations found by the agent (the `symmetries.jl` part) allowed for considerable speed-up for the plot generation. 
 
 ## Package layout
 
@@ -19,6 +19,7 @@ This repository follows a standard Julia package structure:
   - `problems/` — `GS_Energy_Problem`, `GS_Observable_Problem`, `StructureFactor_Problem`
 - `examples/` — runnable example scripts (own environment, with the solvers and Plots)
   - `chains_1d_plots.jl` — certified bounds vs exact thermodynamic-limit values, for the 1D TFIM (`:TFIM`, field g, Fejér test function at p₀ = 0) and the XY chain (`:XY`, anisotropy γ, p₀ = 1/2): exact correlators ⟨Z₀Z_x⟩ (free fermions) and figures, `table_theoretical`, SDP bounds `table_numerical`, joint plot `plot_bounds_vs_theory`, and `figure_correlator_vs_g`
+- `notebooks/` — `structure_factor_figures.ipynb`: all the figures with some context (structure factor, Fejér test functions, exact overlaps, certified bounds with and without string operators, structure-factor sweep), drawn from the latest tables of `plots/` without solving any SDP
 - `plots/` — generated figures (`.png`) and data tables (`table_*.csv`)
 - `test/` — unit tests (require a Mosek license)
 
