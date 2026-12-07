@@ -14,8 +14,9 @@ export PauliMonomial, PauliPolynomial
 export unique_id, pauli_from_id, from_monomial, commutator
 
 # Interactions, lattices and Hamiltonians
-export Interaction, TFIM_1D_Interaction, XY_1D_Interaction, Heisenberg_1D_Interaction, TFIM_2D_Interaction
-export interaction_range, get_hamiltonian, local_term
+export Interaction, TFIM_1D_Interaction, XY_1D_Interaction, Heisenberg_1D_Interaction
+export Square_Lattice_Interaction, TFIM_2D_Interaction, Heisenberg_2D_Interaction, J1J2_2D_Interaction
+export interaction_range, get_hamiltonian, local_term, site_terms, bond_offsets, square_term, energy_density
 export Spin_Lattice, Spin_Lattice_1D, Square_Lattice_2D, num_sites
 
 # Symmetries and moment variables

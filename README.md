@@ -11,7 +11,7 @@ This repository follows a standard Julia package structure:
 - `Project.toml` — package metadata and test targets
 - `src/` — package source code
   - `pauli.jl` — `PauliMonomial`, `PauliPolynomial`
-  - `interactions.jl` — interactions, lattices, Hamiltonians
+  - `interactions.jl` — interactions, lattices, Hamiltonians. Chains: TFIM, XY, Heisenberg; square lattice: TFIM, Heisenberg, J₁-J₂ Heisenberg. A square-lattice model is defined by the terms attached to one site (`site_terms`), from which follow its Hamiltonian on a window, its energy per site (`energy_density`) and its interaction graph (`bond_offsets`), whose connected sets give the `"contiguous"` basis
   - `symmetries.jl` — detection of time reversal and global Z₂ symmetries
   - `moment_map.jl` — moment variables ρ(Q), created lazily, and symmetry-blocked PSD constraints
   - `relaxation.jl` — `Relaxation` parameters, KMS conditions, construction of the SDP
@@ -19,7 +19,7 @@ This repository follows a standard Julia package structure:
   - `problems/` — `GS_Energy_Problem`, `GS_Observable_Problem`, `StructureFactor_Problem`
 - `examples/` — runnable example scripts (own environment, with the solvers and Plots)
   - `chains_1d_plots.jl` — certified bounds vs exact thermodynamic-limit values, for the 1D TFIM (`:TFIM`, field g, Fejér test function at p₀ = 0) and the XY chain (`:XY`, anisotropy γ, p₀ = 1/2): exact correlators ⟨Z₀Z_x⟩ (free fermions) and figures, `table_theoretical`, SDP bounds `table_numerical`, joint plot `plot_bounds_vs_theory`, and `figure_correlator_vs_g`
-- `notebooks/` — `structure_factor_figures.ipynb`: all the figures with some context (structure factor, Fejér test functions, exact overlaps, certified bounds with and without string operators, structure-factor sweep), drawn from the latest tables of `plots/` without solving any SDP
+- `notebooks/` — `structure_factor_figures.ipynb`: all the figures with some context (structure factor, Fejér test functions, exact overlaps, certified bounds with and without string operators, structure-factor sweep), drawn from the latest tables of `plots/` without solving any SDP; `square_lattice_tests.ipynb`: square-lattice models in the thermodynamic limit (certified bounds on the energy per site and on correlators against known values, symmetry checks, bounds at several levels of the relaxation with and without the 2×2 reduced density matrix, and a sweep of the transverse field of the TFIM). The bounds at several levels and the sweep are stored in `plots/table_square_levels_<date>.csv` and `plots/table_square_TFIM_X_<date>.csv`, and the figures are drawn from the latest table of each kind
 - `plots/` — generated figures (`.png`) and data tables (`table_*.csv`)
 - `test/` — unit tests (require a Mosek license)
 

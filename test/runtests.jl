@@ -175,6 +175,55 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
         @test E_min ≈ exact_ground_energy(get_hamiltonian(system_2d.interaction, 4)) atol = 1e-6
     end
 
+    ## Square-lattice models
+
+    @testset "Square-lattice Hamiltonians" begin
+        L, nb = 4, 2 * 4 * 3   # 4×4 window, 24 nearest-neighbour bonds
+        heis, j1j2 = Heisenberg_2D_Interaction(1.0), J1J2_2D_Interaction(1.0, 0.5)
+        @test length(get_hamiltonian(TFIM_2D_Interaction(1.0, 0.5), L^2).coefs) == nb + L^2
+        @test length(get_hamiltonian(heis, L^2).coefs) == 3nb
+        @test length(get_hamiltonian(j1j2, L^2).coefs) == 3(nb + 2(L-1)^2)   # + 18 diagonal bonds
+        @test get_hamiltonian(J1J2_2D_Interaction(1.0, 0.0), L^2).coefs == get_hamiltonian(heis, L^2).coefs
+        @test interaction_range(j1j2) == 2
+        @test square_term(3, (1, 1, 3), (3, 2, 1)) == [3, 0, 0, 0, 0, 1, 0, 0, 0]
+        # 2×2 plaquette: E₀ = -2J₁ + J₂/2 (Néel-like singlet) for J₂ ≤ J₁, -3J₂/2 (two diagonal singlets) beyond
+        for J2 in (0.0, 0.5, 2.0)
+            @test exact_ground_energy(get_hamiltonian(J1J2_2D_Interaction(1.0, J2), 4)) ≈ min(-2 + J2/2, -3J2/2) atol = 1e-10
+        end
+        # energy_density: the 12 terms of one site, all terms of the window Hamiltonian
+        h, H = energy_density(j1j2, 3), get_hamiltonian(j1j2, 9)
+        @test length(h.coefs) == 12
+        @test all(uid -> H.coefs[uid] == h.coefs[uid], keys(h.coefs))
+        @test_throws ErrorException energy_density(j1j2, 2)   # the diagonal bonds span 3 rows
+    end
+
+    # The 2D contiguous basis uses the connected sets of the interaction graph
+    @testset "Contiguous basis on the square lattice" begin
+        nn, diag = [(-1, 0), (0, -1), (0, 1), (1, 0)], [(-1, -1), (-1, 1), (1, -1), (1, 1)]
+        @test bond_offsets(TFIM_2D_Interaction(1.0, 0.5)) == nn
+        @test bond_offsets(Heisenberg_2D_Interaction(1.0)) == nn
+        @test bond_offsets(J1J2_2D_Interaction(1.0, 0.0)) == nn          # zero couplings are not bonds
+        @test bond_offsets(J1J2_2D_Interaction(0.0, 1.0)) == diag
+        @test bond_offsets(J1J2_2D_Interaction(1.0, 0.5)) == sort([nn; diag])
+        basis_size(int, L, d; edge = true) =
+            length(SFC.build_monomial_basis(Square_Lattice_2D(2, int), L, d; edge, basis = "contiguous"))
+        # 3×3 window, d = 2: identity, 9 sites, 12 nearest-neighbour and 8 diagonal pairs
+        @test basis_size(Heisenberg_2D_Interaction(1.0), 3, 2) == 1 + 9*3 + 12*9
+        @test basis_size(J1J2_2D_Interaction(1.0, 0.5), 3, 2) == 1 + 9*3 + 20*9
+        @test basis_size(J1J2_2D_Interaction(0.0, 1.0), 3, 2) == 1 + 9*3 + 8*9
+        # 4×4 window, inner 2×2 square: every pair is a nearest or diagonal neighbour, as in the full basis
+        @test basis_size(J1J2_2D_Interaction(1.0, 0.5), 4, 2; edge = false) == 1 + 4*3 + 6*9
+        # connected sets of size 3 on the 3×3 window: 22 for the 4-neighbourhood (straight and bent trominoes)
+        @test length(filter(s -> length(s) == 3, SFC.connected_sets(3, 3, collect(1:9)))) == 22
+        @test_throws ErrorException SFC.connected_sets(3, 2, collect(1:9); offsets = [(1, 0)])
+    end
+
+    @testset "RDM on the whole window gives the exact energy, J1-J2 2x2" begin
+        E_min, _ = compute_bounds(GS_Energy_Problem(Square_Lattice_2D(2, J1J2_2D_Interaction(1.0, 0.5))),
+                                  Relaxation(L = 2, d = 1, rdm_size = 2); optimizer = OPTIMIZER, verbose = false)
+        @test E_min ≈ -1.75 atol = 1e-6
+    end
+
     include("string_operators.jl")
 
 end

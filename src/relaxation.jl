@@ -69,7 +69,9 @@ Level of the hierarchy: lattice truncated to a window of linear size `L` (L site
 square lattice), and monomial basis `basis`:
 - `"full"`: all Pauli strings of degree ≤ `d` in the window,
 - `"contiguous"`: all Pauli strings supported within `d` consecutive sites (1D), or on a connected set of at
-  most `d` sites (2D, nearest-neighbour connectivity).
+  most `d` sites of the interaction graph (2D: two sites are adjacent if a term of the Hamiltonian acts on both,
+  see `bond_offsets`; nearest neighbours for the TFIM and Heisenberg models, nearest and diagonal neighbours for
+  the J₁-J₂ model).
 KMS condition `kms` (`CommutatorKMS()` or `AnticommutatorKMS()`). With `rdm_size = k > 0`, the reduced
 density matrices on `k` consecutive sites (1D) or k×k squares (2D) are constrained to be PSD (2ᵏ×2ᵏ, resp.
 2^{k²}×2^{k²} matrices). The exact symmetry reductions can be disabled for checking.
@@ -137,7 +139,8 @@ end
     local_supports(system, L, sites, d) -> Vector{Vector{Int}}
 
 Supports of the `"contiguous"` basis among `sites`: the non-empty subsets of the segments of `d` consecutive
-sites (1D, sorted by size then sites), or the connected sets of at most `d` sites (2D, see `connected_sets`).
+sites (1D, sorted by size then sites), or the connected sets of at most `d` sites of the interaction graph (2D,
+see `connected_sets` and `bond_offsets`).
 """
 function local_supports(system::Spin_Lattice_1D, L::Int, sites::Vector{Int}, d::Int)
     supports = Set{Vector{Int}}()
@@ -149,29 +152,27 @@ end
 
 
 """
-    connected_sets(L, d, sites)
+    connected_sets(L, d, sites; offsets = [(-1, 0), (0, -1), (0, 1), (1, 0)])
 
-Return all connected sets of size ≤ d of nodes in an L×L grid (nodes 1..L², row-major,
-4-neighborhood), using only the nodes in `sites` (connectivity within `sites`). Each set is
-returned exactly once, as a Vector{Int} (not sorted).
+Return all connected sets of size ≤ d of nodes in an L×L grid (nodes 1..L², node (x, y) has index (y-1)L + x),
+in which node (x, y) is adjacent to (x, y) + δ for each δ of `offsets` (default: 4-neighbourhood; `offsets` must
+contain -δ along with δ), using only the nodes in `sites` (connectivity within `sites`). Each set is returned
+exactly once, as a Vector{Int} (not sorted).
 Redelmeier's algorithm (Redelmeier, Discrete Math. 36, 1981).
 """
-function connected_sets(L::Int, d::Int, sites::Vector{Int})
+function connected_sets(L::Int, d::Int, sites::Vector{Int}; offsets = [(-1, 0), (0, -1), (0, 1), (1, 0)])
     N = L * L
     d < 1 && return Vector{Vector{Int}}()
+    all(δ -> (-δ[1], -δ[2]) in offsets, offsets) || error("The offsets $offsets do not define an undirected graph")
     allowed = falses(N)
     allowed[collect(sites)] .= true
 
     # Precompute neighbor lists
     nbrs = Vector{Vector{Int}}(undef, N)
     for v in 1:N
-        r, c = divrem(v - 1, L)
-        nb = Int[]
-        r > 0     && push!(nb, v - L)
-        r < L - 1 && push!(nb, v + L)
-        c > 0     && push!(nb, v - 1)
-        c < L - 1 && push!(nb, v + 1)
-        nbrs[v] = filter(w -> allowed[w], nb)
+        x, y = (v - 1) % L + 1, (v - 1) ÷ L + 1
+        nbrs[v] = [(y + dy - 1) * L + x + dx for (dx, dy) in offsets
+                   if 1 ≤ x + dx ≤ L && 1 ≤ y + dy ≤ L && allowed[(y + dy - 1) * L + x + dx]]
     end
 
     reached = falses(N)
@@ -211,8 +212,8 @@ function connected_sets(L::Int, d::Int, sites::Vector{Int})
     return results
 end
 
-function local_supports(::Square_Lattice_2D, L::Int, sites::Vector{Int}, d::Int)
-    return connected_sets(L, d, sites)
+function local_supports(system::Square_Lattice_2D, L::Int, sites::Vector{Int}, d::Int)
+    return connected_sets(L, d, sites; offsets = bond_offsets(system.interaction))
 end
 
 """
