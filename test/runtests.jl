@@ -141,38 +141,95 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
     @testset "RDM boxes" begin
         @test length(SFC.rdm_boxes(system, 5, 3, false)) == 3                      # segments 1:3, 2:4, 3:5
         @test length(SFC.rdm_boxes(system, 5, 3, true)) == 1
+        @test SFC.rdm_boxes(system, 5, (3, 1), false) == SFC.rdm_boxes(system, 5, 3, false)
+        @test isempty(SFC.rdm_boxes(system, 5, nothing, false))
         system_2d = Square_Lattice_2D(2, TFIM_2D_Interaction(1.0, g))
         @test sort(length.(SFC.rdm_boxes(system_2d, 3, 2, false))) == [4, 4, 4, 4]   # four 2x2 squares
+        @test SFC.rdm_boxes(system_2d, 3, (2, 2), false) == SFC.rdm_boxes(system_2d, 3, 2, false)
         @test_throws ErrorException SFC.rdm_boxes(system, 3, 4, false)
+        @test_throws ErrorException SFC.rdm_boxes(system, 5, 0, false)                # no RDM is `nothing`
+        @test_throws ErrorException SFC.rdm_boxes(system, 5, :plus, false)            # 2D shape on a chain
+        @test_throws ErrorException SFC.rdm_boxes(system, 5, (2, 2), false)
+        @test_throws ErrorException SFC.rdm_boxes(system_2d, 5, :unknown, false)
+        @test_throws ErrorException SFC.rdm_boxes(system_2d, 5, [2, "plus"], false)
+        @test_throws ErrorException SFC.rdm_boxes(system_2d, 3, [2, (2, 4)], false)   # (2, 4) does not fit
+    end
+
+    @testset "RDM shapes on the square lattice" begin
+        system_2d = Square_Lattice_2D(2, TFIM_2D_Interaction(1.0, g))
+        # 2×3 rectangles (2 along x, 3 along y) in a 4×4 window: 3 × 2 placements; (3, 2) is the other orientation
+        rect = SFC.rdm_boxes(system_2d, 4, (2, 3), false)
+        @test length(rect) == 6 && all(==(6) ∘ length, rect)
+        @test first(rect) == [1, 2, 5, 6, 9, 10]
+        @test first(SFC.rdm_boxes(system_2d, 4, (3, 2), false)) == [1, 2, 3, 5, 6, 7]
+        # plus: one placement in a 3×3 window (centre 5 and its neighbours), four in a 4×4 window
+        @test SFC.rdm_boxes(system_2d, 3, :plus, false) == [[2, 4, 5, 6, 8]]
+        @test length(SFC.rdm_boxes(system_2d, 4, :plus, false)) == 4
+        @test SFC.rdm_offsets(system_2d, :plus) == [(0, 1), (1, 0), (1, 1), (1, 2), (2, 1)]
+        # combined shapes: the 2x2 squares and the plus are not contained in each other
+        @test length(SFC.rdm_boxes(system_2d, 3, [2, :plus], false)) == 4 + 1
+        @test sort(length.(SFC.rdm_boxes(system_2d, 3, [2, :plus], true))) == [4, 5]
+        # implied blocks are dropped: every 2x2 square of the 3x3 window lies in a 2×3 rectangle
+        @test sort(length.(SFC.rdm_boxes(system_2d, 3, [2, (2, 3)], false))) == [6, 6]
+        @test length.(SFC.rdm_boxes(system_2d, 3, [2, (2, 3), (2, 2)], true)) == [6]
+        @test length.(SFC.rdm_boxes(system_2d, 3, [(1, 3), :plus], true)) == [5]     # vertical bar of the plus
+        @test sort(length.(SFC.rdm_boxes(system_2d, 4, [(2, 3), (3, 2)], true))) == [6, 6]
+        # labels
+        @test rdm_shape_label(nothing) == "none"
+        @test rdm_shape_label(2) == "2"
+        @test rdm_shape_label([(2, 3), :plus]) == "2x3+plus"
+    end
+
+    # The entries of the Pauli strings used for ρ_S are those of the dense Kronecker products (box[1] rightmost)
+    @testset "Pauli string entries" begin
+        for letters in Iterators.product(fill(0:3, 3)...)
+            Q = kron((SFC.PAULI_MATRICES[t+1] for t in reverse(collect(letters)))...)
+            Q2 = zeros(ComplexF64, 8, 8)
+            for (r, c, q) in SFC.pauli_string_entries(letters)
+                Q2[r, c] = q
+            end
+            @test Q2 == Q
+        end
     end
 
     # The full d=2 basis contains every string on 2 sites, so M ≽ 0 already implies ρ_S ≽ 0
     @testset "RDM covered by the basis is redundant" begin
         (lo, hi), _         = bounds(Relaxation(L = 5, d = 2))
-        (lo_r, hi_r), _     = bounds(Relaxation(L = 5, d = 2, rdm_size = 2))
+        (lo_r, hi_r), _     = bounds(Relaxation(L = 5, d = 2, rdm_shape = 2))
         @test lo_r ≈ lo atol = 1e-5
         @test hi_r ≈ hi atol = 1e-5
     end
 
     @testset "RDM larger than the basis: tighter or equal, valid" begin
         (lo, hi), _     = bounds(Relaxation(L = 5, d = 2))
-        (lo_r, hi_r), _ = bounds(Relaxation(L = 5, d = 2, rdm_size = 4))
+        (lo_r, hi_r), _ = bounds(Relaxation(L = 5, d = 2, rdm_shape = 4))
         @test lo_r ≥ lo - 1e-6
         @test hi_r ≤ hi + 1e-6
         @test lo_r ≤ exact ≤ hi_r
     end
 
     @testset "RDM + translation invariance + contiguous basis" begin
-        (lo, hi), _ = bounds(Relaxation(L = 7, d = 2, basis = "contiguous", rdm_size = 4, use_translation = true))
+        (lo, hi), _ = bounds(Relaxation(L = 7, d = 2, basis = "contiguous", rdm_shape = 4, use_translation = true))
         @test lo ≤ exact ≤ hi
     end
 
     # RDM on the whole 2x2 window: the bound is the exact ground energy of the plaquette
     @testset "RDM on the whole window gives the exact energy, 2D TFIM 2x2" begin
         system_2d = Square_Lattice_2D(2, TFIM_2D_Interaction(1.0, 0.7))
-        E_min, _ = compute_bounds(GS_Energy_Problem(system_2d), Relaxation(L = 2, d = 1, rdm_size = 2);
+        E_min, _ = compute_bounds(GS_Energy_Problem(system_2d), Relaxation(L = 2, d = 1, rdm_shape = 2);
                                   optimizer = OPTIMIZER, verbose = false)
         @test E_min ≈ exact_ground_energy(get_hamiltonian(system_2d.interaction, 4)) atol = 1e-6
+    end
+
+    # More constraints give a larger lower bound, still below the exact ground energy of the 3×3 window
+    @testset "Combined RDM shapes, 2D TFIM 3x3: monotone and valid" begin
+        system_2d = Square_Lattice_2D(2, TFIM_2D_Interaction(1.0, 0.7))
+        E(rdm_shape) = first(compute_bounds(GS_Energy_Problem(system_2d), Relaxation(L = 3, d = 1, rdm_shape = rdm_shape);
+                                            optimizer = OPTIMIZER, verbose = false))
+        E0, E_sq, E_comb = E(nothing), E(2), E([2, :plus])
+        @test E0 ≤ E_sq + 1e-6
+        @test E_sq ≤ E_comb + 1e-6
+        @test E_comb ≤ exact_ground_energy(get_hamiltonian(system_2d.interaction, 9)) + 1e-6
     end
 
     ## Square-lattice models
@@ -220,7 +277,7 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
 
     @testset "RDM on the whole window gives the exact energy, J1-J2 2x2" begin
         E_min, _ = compute_bounds(GS_Energy_Problem(Square_Lattice_2D(2, J1J2_2D_Interaction(1.0, 0.5))),
-                                  Relaxation(L = 2, d = 1, rdm_size = 2); optimizer = OPTIMIZER, verbose = false)
+                                  Relaxation(L = 2, d = 1, rdm_shape = 2); optimizer = OPTIMIZER, verbose = false)
         @test E_min ≈ -1.75 atol = 1e-6
     end
 

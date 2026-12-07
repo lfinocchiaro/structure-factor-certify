@@ -358,24 +358,26 @@ end
 # 5. Certified bounds on ⟨Z₀Z₁⟩ for the TFIM vs g, for several relaxation levels, vs the exact value
 # =====================================================================================================
 
-"""`Ld_list` holds tuples (L, d, rdm_size) or (L, d, rdm_size, string_op); rdm_size = 0 means no RDM
-constraints, string_op = true adds the string operator on the central bond (default false).
-The figure is saved in plots/ if `save`."""
+"""`Ld_list` holds tuples (L, d, rdm_shape) or (L, d, rdm_shape, string_op); rdm_shape = nothing means no RDM
+constraints, an Int k the RDMs of k consecutive sites (see `Relaxation`), string_op = true adds the string operator
+on the central bond (default false). The figure is saved in plots/ if `save`."""
 function figure_correlator_vs_g(; g_list = range(start = 0.1, stop = 2.0, length = 20),
-                                Ld_list = ((3, 2, 0), (5, 2, 0), (7, 2, 0), (7, 2, 4), (7, 2, 0, true)),
+                                Ld_list = ((3, 2, nothing), (5, 2, nothing), (7, 2, nothing), (7, 2, 4), (7, 2, nothing, true)),
                                 kms = CommutatorKMS(),   # or AnticommutatorKMS()
                                 optimizer = OPTIMIZER, save = true)
-    levels = [(lvl[1], lvl[2], lvl[3], length(lvl) ≥ 4 && lvl[4]) for lvl in Ld_list]   # (L, d, rdm_size, string_op)
-    level_label(L, d, rdm_size, string_op) =
-        "L = $L, d = $d" * (rdm_size > 0 ? ", RDM size $rdm_size" : "") * (string_op ? ", strings" : "")
+    levels = [(lvl[1], lvl[2], lvl[3], length(lvl) ≥ 4 && lvl[4]) for lvl in Ld_list]   # (L, d, rdm_shape, string_op)
+    function level_label(L, d, rdm_shape, string_op)
+        rdm = rdm_shape_label(rdm_shape)
+        return "L = $L, d = $d" * (rdm == "none" ? "" : ", RDM size $rdm") * (string_op ? ", strings" : "")
+    end
 
     # Compute the bounds
-    all_results = zeros(Float64, length(g_list), length(levels), 2)  # g, (L,d,rdm_size,string_op), (lo, hi)
+    all_results = zeros(Float64, length(g_list), length(levels), 2)  # g, (L,d,rdm_shape,string_op), (lo, hi)
     for (ig, g) in enumerate(g_list)
         prob = StructureFactor_Problem(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, g)), tf_single_correlator(1))
-        for (ild, (L, d, rdm_size, string_op)) in enumerate(levels)
-            t = @elapsed (lo, hi), _ = compute_bounds(prob, Relaxation(; L, d, kms, rdm_size, string_op); optimizer, verbose = false)
-            @printf("g = %.2f, %s : [%.7f, %.7f]  %.1f s\n", g, level_label(L, d, rdm_size, string_op), lo, hi, t)
+        for (ild, (L, d, rdm_shape, string_op)) in enumerate(levels)
+            t = @elapsed (lo, hi), _ = compute_bounds(prob, Relaxation(; L, d, kms, rdm_shape, string_op); optimizer, verbose = false)
+            @printf("g = %.2f, %s : [%.7f, %.7f]  %.1f s\n", g, level_label(L, d, rdm_shape, string_op), lo, hi, t)
             all_results[ig, ild, :] = [lo, hi]
         end
     end

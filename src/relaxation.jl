@@ -62,7 +62,7 @@ end
 ## Relaxation parameters
 
 """
-    Relaxation(; L, d, basis = "full", kms = CommutatorKMS(), rdm_size = 0, use_time_reversal = true,
+    Relaxation(; L, d, basis = "full", kms = CommutatorKMS(), rdm_shape = nothing, use_time_reversal = true,
                  use_parity = true, use_translation = false, string_op = false, string_joint = false)
 
 Level of the hierarchy: lattice truncated to a window of linear size `L` (L sites for a chain, L×L for a
@@ -72,10 +72,19 @@ square lattice), and monomial basis `basis`:
   most `d` sites of the interaction graph (2D: two sites are adjacent if a term of the Hamiltonian acts on both,
   see `bond_offsets`; nearest neighbours for the TFIM and Heisenberg models, nearest and diagonal neighbours for
   the J₁-J₂ model).
-KMS condition `kms` (`CommutatorKMS()` or `AnticommutatorKMS()`). With `rdm_size = k > 0`, the reduced
-density matrices on `k` consecutive sites (1D) or k×k squares (2D) are constrained to be PSD (2ᵏ×2ᵏ, resp.
-2^{k²}×2^{k²} matrices). The exact symmetry reductions can be disabled for checking.
-`use_translation = true` restricts to translation-invariant states.
+KMS condition `kms` (`CommutatorKMS()` or `AnticommutatorKMS()`).
+
+With `rdm_shape`, the reduced density matrices ρ_S on every placement S in the window of a shape are constrained to
+be PSD (2^|S| × 2^|S| matrices, see `reduced_density_matrix.jl`). A shape (`RDMShape`) is
+- an `Int` k: k consecutive sites (1D) or a k×k square (2D),
+- a `Tuple{Int,Int}` (w, h): a rectangle of w sites along x and h along y ((k, 1) in 1D). (2, 3) and (3, 2) are
+  different shapes: `[(2, 3), (3, 2)]` gives both orientations,
+- a `Symbol`: a named shape of `RDM_SHAPES`, e.g. `:plus` (a site and its four nearest neighbours, 2D),
+and a vector of shapes combines them, e.g. `rdm_shape = [2, :plus]`. Default `nothing`: no RDM. The blocks implied
+by larger ones are skipped (see `rdm_boxes`).
+
+The exact symmetry reductions can be disabled for checking. `use_translation = true` restricts to
+translation-invariant states.
 
 `string_op` (1D only, with the KMS condition) adds the string operators of arXiv:2606.06584, which exclude
 domain walls: for every Z₂ symmetry ∏σ of the Hamiltonian and every cut c, the KMS matrix of the operators
@@ -89,7 +98,7 @@ Base.@kwdef struct Relaxation
     d::Int
     basis::String = "full"
     kms::KMSCondition = CommutatorKMS()
-    rdm_size::Int = 0
+    rdm_shape::Union{Nothing,RDMShape,AbstractVector} = nothing
     use_time_reversal::Bool = true
     use_parity::Bool = true
     use_translation::Bool = false
@@ -121,18 +130,13 @@ function window_sites(system::Square_Lattice_2D, L::Int; edge::Bool = true)
 end
 
 """
-    local_boxes(system, L, sites, d) -> Vector{Vector{Int}}
+    local_boxes(system::Spin_Lattice_1D, L, sites, d) -> Vector{Vector{Int}}
 
-All segments of `d` consecutive sites (1D) or d×d squares (2D) of the window, intersected with `sites`.
-Used for the 1D contiguous basis and for the reduced density matrices (`rdm_boxes`).
+All segments of `d` consecutive sites of the chain window, intersected with `sites`. Used for the 1D contiguous
+basis (the reduced density matrices use `rdm_boxes`).
 """
 function local_boxes(::Spin_Lattice_1D, L::Int, sites::Vector{Int}, d::Int)
     return [filter(s -> x0 ≤ s < x0 + d, sites) for x0 in 1:L]
-end
-
-function local_boxes(::Square_Lattice_2D, L::Int, sites::Vector{Int}, d::Int)
-    in_box(s, x0, y0) = x0 ≤ (s-1) % L + 1 < x0 + d && y0 ≤ (s-1) ÷ L + 1 < y0 + d
-    return [filter(s -> in_box(s, x0, y0), sites) for y0 in 1:L for x0 in 1:L]
 end
 
 """
@@ -280,7 +284,7 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
     end)
 
     # (R) reduced density matrices ρ_S ≽ 0
-    sizes_R = relax.rdm_size > 0 ? add_rdm_constraints!(mm, system, L, relax.rdm_size; relax.use_translation) : Int[]
+    sizes_R = add_rdm_constraints!(mm, system, L, relax.rdm_shape; relax.use_translation)
 
     # (K) KMS matrix and stationarity
     sizes_N, sizes_S, strings, n_stat = Int[], Int[], String[], 0
@@ -309,7 +313,8 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
         println("  Symmetries used  : $symmetries, translation = $(relax.use_translation)")
         println("  Moment variables : $(length(mm.moments))")
         println("  M blocks         : $sizes_M  (full basis $(length(full)), $(symmetries.time_reversal ? "real" : "complex"))")
-        isempty(sizes_R) || println("  RDM blocks       : $(length(sizes_R)) × $(first(sizes_R))")
+        isempty(sizes_R) || println("  RDM blocks       : ", join(("$(count(==(s), sizes_R)) × $s" for s in unique(sizes_R)), ", "),
+                                    "  (rdm_shape = $(rdm_shape_label(relax.rdm_shape)))")
         if with_kms
             println("  N blocks         : $sizes_N  ($(nameof(typeof(relax.kms))))")
             println("  Stationarity eqs : $n_stat")

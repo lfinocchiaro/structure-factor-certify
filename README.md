@@ -16,6 +16,7 @@ This repository follows a standard Julia package structure:
   - `moment_map.jl` — moment variables ρ(Q), created lazily, and symmetry-blocked PSD constraints
   - `relaxation.jl` — `Relaxation` parameters, KMS conditions, construction of the SDP
   - `string_operators.jl` — string operators of arXiv:2606.06584 (`Relaxation(...; string_op = true)`), which exclude domain walls in 1D symmetry-broken phases
+  - `reduced_density_matrix.jl` — PSD reduced density matrices on the placements of shapes of sites (`Relaxation(...; rdm_shape)`): k-site segments or k×k squares (`k`), rectangles (`(w, h)`), named shapes of `RDM_SHAPES` (`:plus`), and combinations (`[2, :plus]`)
   - `problems/` — `GS_Energy_Problem`, `GS_Observable_Problem`, `StructureFactor_Problem`
 - `examples/` — runnable example scripts (own environment, with the solvers and Plots)
   - `chains_1d_plots.jl` — certified bounds vs exact thermodynamic-limit values, for the 1D TFIM (`:TFIM`, field g, Fejér test function at p₀ = 0) and the XY chain (`:XY`, anisotropy γ, p₀ = 1/2): exact correlators ⟨Z₀Z_x⟩ (free fermions) and figures, `table_theoretical`, SDP bounds `table_numerical`, joint plot `plot_bounds_vs_theory`, and `figure_correlator_vs_g`

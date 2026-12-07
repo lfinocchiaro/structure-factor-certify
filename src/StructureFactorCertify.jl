@@ -25,6 +25,7 @@ export MomentMap
 
 # Relaxation
 export Relaxation, KMSCondition, CommutatorKMS, AnticommutatorKMS
+export RDMShape, RDM_SHAPES, rdm_shape_label
 export Abstract_Problem, compute_bounds
 
 # Problems
@@ -40,9 +41,9 @@ include("pauli.jl")
 include("interactions.jl")
 include("symmetries.jl")
 include("moment_map.jl")
+include("reduced_density_matrix.jl")   # before relaxation.jl, which uses RDMShape
 include("relaxation.jl")
 include("string_operators.jl")
-include("reduced_density_matrix.jl")
 include("problems/gs_energy.jl")
 include("problems/gs_observable.jl")
 include("problems/structure_factor.jl")
