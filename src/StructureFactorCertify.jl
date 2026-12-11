@@ -48,4 +48,8 @@ include("problems/structure_factor.jl")
 include("reference_values.jl")
 include("exact_chains.jl")
 
+# Time-dependent correlators: differential constraints (Araújo, Garner, Navascués, arXiv:2408.02572)
+export TimeFamily, FROZEN, RUN, FINAL, TimeWord, TimePolynomial, time_word
+include("dynamics/words.jl")
+
 end

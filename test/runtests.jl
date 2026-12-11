@@ -18,6 +18,8 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
         @test pauli_from_id(3, unique_id(P)).term == P.term
     end
 
+    include("dynamics.jl")
+
     @testset "Fejér test function" begin
         @test tf_fejer(3).phi ≈ [(1 - abs(x)/4)/4 for x in -3:3]
         @test tf_fejer(3, 0.5).phi == (-1.0) .^ (-3:3) .* tf_fejer(3).phi   # cos(πx) = (-1)^x exactly
