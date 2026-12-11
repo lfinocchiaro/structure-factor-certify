@@ -1,18 +1,19 @@
 # Time-dependent correlators. Included from runtests.jl, which defines SFC.
-# The "Time words" tests are pure algebra (no solver) and can be run alone with
+# The "Time words and derivations" tests are pure algebra (no solver) and can be run alone with
 #   julia --project -e 'using Test, StructureFactorCertify; const SFC = StructureFactorCertify; include("test/dynamics.jl")'
 
-@testset "Time words" begin
+@testset "Time words and derivations" begin
 
     n = 3
     P(term) = PauliMonomial(length(term), term)
     word(fam, term; tpow = 0) = TimeWord(fam, P(term); tpow)
-    approx_eq(A, B) = maximum(abs, A - B) < 1e-9
+    approx_eq(A, B; tol = 1e-9) = maximum(abs, A - B) < tol
 
     # Dense representation on n qubits: σ̃(0) ↦ σ, σ̃ ↦ σ(t) = e^{iHτt} σ e^{-iHτt}, σ̃(1) ↦ σ(1), t̃ ↦ t.
     # Each family satisfies the Pauli algebra, so evaluating normal forms must be multiplicative.
     Hm = dense_matrix(get_hamiltonian(TFIM_1D_Interaction(1.0, 0.7), n))
-    pauli_matrix(uid) = dense_matrix(from_monomial(pauli_from_id(n, uid)))
+    pauli_matrices = Dict(uid => dense_matrix(from_monomial(pauli_from_id(n, uid))) for uid in 0:4^n-1)
+    pauli_matrix(uid) = pauli_matrices[uid]
     function evaluator(; τ = 0.8, t = 0.3)
         U = Dict(FROZEN => one(Hm), RUN => exp(-1im * τ * t * Hm), FINAL => exp(-1im * τ * Hm))
         return function (p::TimePolynomial)
@@ -125,6 +126,82 @@
         h = TimePolynomial(RUN, get_hamiltonian(TFIM_1D_Interaction(1.0, 0.7), n))      # H(σ̃)
         @test approx_eq(dense_matrix(SFC.collapse(h)), Hm)
         @test approx_eq(evaluate(h), Hm)   # H(σ(t)) = H
+    end
+
+    # Derivations, with the τ of `evaluate`
+    τ = 0.8
+    cache = CommutatorCache(get_hamiltonian(TFIM_1D_Interaction(1.0, 0.7), n))
+    δ(p; families = instances(TimeFamily)) = hamiltonian_derivation(cache, p; families)
+    D(p) = time_derivative(cache, p, τ)
+    few = polys[1:40]
+
+    @testset "Hamiltonian derivation" begin
+        # Every family at its own time is U' P U with U commuting with H, so δ over all the families is [H, ·]
+        @test all(approx_eq(evaluate(δ(p)), Hm * evaluate(p) - evaluate(p) * Hm) for p in polys)
+        subsets = ((FROZEN,), (RUN,), (FINAL,), (FROZEN, RUN), instances(TimeFamily))
+        @test all(iszero(δ(p * q; families) - δ(p; families) * q - p * δ(q; families)) for p in few, q in few, families in subsets)
+        @test all(iszero(δ(p)' + δ(p')) for p in polys)             # [H, A]† = -[H, A†]
+        # [H, Z₁] = g[X₁, Z₁] = -2ig Y₁, in each family; only the blocks of the chosen families are derived
+        @test iszero(δ(word(RUN, [3, 0, 0])) - TimePolynomial(word(RUN, [2, 0, 0]), -1.4im))
+        Z0, Zt = TimePolynomial(word(FROZEN, [3, 0, 0])), TimePolynomial(word(RUN, [3, 0, 0]))
+        @test iszero(δ(Z0 * Zt; families = (RUN,)) - Z0 * δ(Zt))
+        @test iszero(δ(Z0 * Zt; families = (FINAL,)))
+        @test iszero(δ(TimePolynomial(TimeWord(n; tpow = 2))))
+        @test_throws ErrorException CommutatorCache(PauliPolynomial(n, Dict(1 => 1.0im)))
+    end
+
+    @testset "Time derivative" begin
+        # D is d/dt of the dense representation (fourth-order central differences at t = 0.3)
+        h = 1e-3
+        E = [evaluator(t = 0.3 + k * h) for k in (-2, -1, 1, 2)]
+        finite_difference(p) = (E[1](p) - 8E[2](p) + 8E[3](p) - E[4](p)) / (12h)
+        @test all(approx_eq(finite_difference(p), evaluate(D(p)); tol = 1e-6) for p in polys)
+        @test all(iszero(D(p * q) - D(p) * q - p * D(q)) for p in few, q in few)   # Leibniz rule
+        @test all(iszero(D(p)' - D(p')) for p in polys)                             # D(A)† = D(A†)
+        @test D(TimePolynomial(TimeWord(n; tpow = 1))).coefs == Dict(TimeWord(n) => 1.0 + 0im)
+        @test SFC.t_derivative(TimeWord(n; tpow = 3)).coefs == Dict(TimeWord(n; tpow = 2) => 3.0 + 0im)
+        @test iszero(D(TimePolynomial(word(FROZEN, [3, 0, 0])))) && iszero(D(TimePolynomial(word(FINAL, [3, 0, 0]))))
+        @test iszero(time_derivative(cache, word(RUN, [3, 0, 0]), 0.0))
+        @test iszero(time_derivative(cache, word(RUN, [3, 0, 0]), τ) - 1im * τ * δ(word(RUN, [3, 0, 0])))
+    end
+
+    @testset "Fundamental theorem of calculus" begin
+        # ∫₀¹ D(t̃ʲ w) dt = w(1) - δ_{j0} w(0) for w in ⟨σ̃, σ̃(0)⟩, with w(1) = retag(w, RUN => FINAL) and
+        # w(0) = retag(w, RUN => FROZEN). Composite Simpson rule on N intervals.
+        N = 200
+        weights = [(k == 0 || k == N ? 1 : isodd(k) ? 4 : 2) / (3N) for k in 0:N]
+        slices = [evaluator(t = k / N) for k in 0:N]
+        integral(p) = sum(a * ev(p) for (a, ev) in zip(weights, slices))
+        words = filter(p -> all(w -> w.tpow == 0 && FINAL ∉ w.fams, keys(p.coefs)), polys)
+        @test all(0:2) do j
+            all(words) do p
+                boundary = evaluate(SFC.retag(p, RUN => FINAL)) - (j == 0) * evaluate(SFC.retag(p, RUN => FROZEN))
+                approx_eq(integral(D(p * TimeWord(n; tpow = j))), boundary; tol = 1e-6)
+            end
+        end
+    end
+
+    @testset "Window exactness" begin
+        # On the inner sites of the window, [H_W, B] is the commutator with the Hamiltonian of a larger window
+        chain = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.7))
+        L = 5
+        inner = SFC.window_sites(chain, L; edge = false)
+        small = CommutatorCache(get_hamiltonian(chain.interaction, L))
+        large = CommutatorCache(get_hamiltonian(chain.interaction, L + 2))
+        embed(w::TimeWord) = TimeWord(L + 2, w.tpow, copy(w.fams),
+                                      [unique_id(PauliMonomial(L + 2, [0; pauli_from_id(L, u).term; 0])) for u in w.uids])
+        embed(p::TimePolynomial) = TimePolynomial(L + 2, Dict(embed(w) => c for (w, c) in p.coefs))
+        block(fam, s, a, b) = TimeWord(fam, PauliMonomial(L, [i == s ? a : i == s + 1 ? b : 0 for i in 1:L]))
+        Z1 = block(FROZEN, 1, 3, 0)      # on the edge, but D does not act on σ̃(0)
+        candidates = [last(Z1 * block(RUN, s, a, b)) for s in 1:L-1 for a in 0:3 for b in 0:3 if a + b > 0]
+        exact = filter(w -> SFC.supported_on(w, inner; families = (RUN,)), candidates)
+        @test length(exact) == 3 + 15 + 15 + 3    # blocks on site 2, on (2, 3), on (3, 4), on site 4
+        @test all(iszero(embed(time_derivative(small, w, τ)) - time_derivative(large, embed(w), τ)) for w in exact)
+        X1 = last(Z1 * block(RUN, 1, 1, 0))                              # X₁(t) misses the bond (0, 1)
+        @test !iszero(embed(time_derivative(small, X1, τ)) - time_derivative(large, embed(X1), τ))
+        @test !SFC.supported_on(X1, inner; families = (RUN,))
+        @test SFC.supported_on(Z1, inner; families = (RUN,)) && !SFC.supported_on(Z1, inner)
+        @test SFC.supported_on(TimePolynomial(exact[1]) + TimePolynomial(exact[end]), inner; families = (RUN,))
     end
 
 end
