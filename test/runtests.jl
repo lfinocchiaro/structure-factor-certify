@@ -19,6 +19,7 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
     end
 
     include("dynamics.jl")
+    include("dynamics_solver.jl")
 
     @testset "Fejér test function" begin
         @test tf_fejer(3).phi ≈ [(1 - abs(x)/4)/4 for x in -3:3]

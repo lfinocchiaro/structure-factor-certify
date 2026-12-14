@@ -51,11 +51,12 @@ include("exact_chains.jl")
 # Time-dependent correlators: differential constraints (Araújo, Garner, Navascués, arXiv:2408.02572)
 export TimeFamily, FROZEN, RUN, FINAL, TimeWord, TimePolynomial, time_word
 export CommutatorCache, hamiltonian_derivation, time_derivative
-export TimeMomentMap, TimeRelaxation
+export TimeMomentMap, TimeRelaxation, TwoTimeCorrelator_Problem
 include("dynamics/words.jl")
 include("dynamics/derivations.jl")
 include("dynamics/time_moment_map.jl")
 include("dynamics/static_part.jl")
 include("dynamics/time_relaxation.jl")
+include("problems/two_time_correlator.jl")
 
 end
