@@ -7,12 +7,27 @@
 # --------
 
 """
+    AbstractMomentMap
+
+Map from operators to affine expressions in the moment variables of a JuMP model, as needed by
+`add_psd_blocks!`. A subtype `M` has a field `model::Model` and provides, for the operators `entry` and the
+basis elements `b` it is used with:
+- `expectation(mm::M, entry, phase) -> (re, im)`, the real and imaginary parts of the expectation of
+  phase · entry;
+- `symmetry_sector(mm::M, b)`, a label of the symmetry sector of `b` (entries between different sectors vanish);
+- `basis_phase(mm::M, b)`, the phase c_b such that the PSD matrix is indexed by c_b b;
+- `real_moment_matrices(mm::M)`, whether these phases make every entry real.
+`MomentMap` implements it for Pauli strings.
+"""
+abstract type AbstractMomentMap end
+
+"""
     MomentMap(model, L, symmetries, canonical_uid = identity)
 
 Lazy map from Pauli strings on `L` sites to real JuMP variables `moments[uid] = ρ(Q)` of `model`.
 Strings with the same `canonical_uid` (e.g. translates of each other) share the same variable.
 """
-struct MomentMap
+struct MomentMap <: AbstractMomentMap
     model::Model
     L::Int
     symmetries::Symmetries
@@ -23,8 +38,9 @@ end
 MomentMap(model::Model, L::Int, symmetries::Symmetries, canonical_uid::Function = identity) =
     MomentMap(model, L, symmetries, canonical_uid, Dict{Int,VariableRef}())
 
-"Tuple of Z₂ parities labelling the symmetry sector of the Pauli string `term`."
+"Tuple of Z₂ parities labelling the symmetry sector of the Pauli string `term` (or `PauliMonomial`)."
 symmetry_sector(mm::MomentMap, term) = Tuple(z2_parity(term, sym) for sym in mm.symmetries.z2)
+symmetry_sector(mm::MomentMap, P::PauliMonomial) = symmetry_sector(mm, P.term)
 
 "Whether ρ(Q) = 0 is enforced by symmetry for the Pauli string `term`."
 function vanishes_by_symmetry(mm::MomentMap, term)
@@ -67,37 +83,45 @@ is_zero_expr(e::AffExpr) = abs(constant(e)) < ZERO_TOL && all(abs(c) < ZERO_TOL 
 # Phase of the real basis element B = i^{#Y} P  (1 when time reversal is not used)
 real_basis_phase(mm::MomentMap, term) = mm.symmetries.time_reversal ? (1.0im)^count_Y(term) : 1.0 + 0im
 
-"""
-    add_psd_blocks!(mm, monomials, entry) -> Vector{Int}
+"Phase c of the element c·P indexing the PSD matrices: i^{#Y} with time reversal (real entries), else 1."
+basis_phase(mm::MomentMap, P::PauliMonomial) = real_basis_phase(mm, P.term)
 
-Constrain the matrix X[i,j] = ρ(entry(i,j)), indexed by `monomials`, to be PSD, with one block per
-symmetry sector. `entry(i,j)` returns a PauliPolynomial with entry(j,i) = entry(i,j)^*.
+"Whether the PSD matrices built by `mm` are real: with time reversal, in the basis i^{#Y} P."
+real_moment_matrices(mm::MomentMap) = mm.symmetries.time_reversal
+
+"""
+    add_psd_blocks!(mm::AbstractMomentMap, basis, entry) -> Vector{Int}
+
+Constrain the matrix X[i,j] = ρ(entry(i,j)), indexed by `basis`, to be PSD, with one block per symmetry
+sector. `entry(i,j)` returns the operator whose expectation is the entry, with entry(j,i) = entry(i,j)†:
+a PauliPolynomial, with a basis of `PauliMonomial`s, for a `MomentMap`. In general the basis elements and
+the entries can be of any types that `mm` handles (see `AbstractMomentMap`).
 Returns the block sizes, largest first.
 """
-function add_psd_blocks!(mm::MomentMap, monomials::Vector{PauliMonomial}, entry::Function)
+function add_psd_blocks!(mm::AbstractMomentMap, basis::AbstractVector, entry::Function)
     sectors = Dict{Any,Vector{Int}}()
-    for (i, P) in enumerate(monomials)
-        push!(get!(sectors, symmetry_sector(mm, P.term), Int[]), i)
+    for i in eachindex(basis)
+        push!(get!(sectors, symmetry_sector(mm, basis[i]), Int[]), i)
     end
-    time_reversal = mm.symmetries.time_reversal
+    real_entries = real_moment_matrices(mm)
     sizes = Int[]
     for idx in values(sectors)
         n = length(idx)
         push!(sizes, n)
-        X = Matrix{time_reversal ? AffExpr : GenericAffExpr{ComplexF64,VariableRef}}(undef, n, n)
+        X = Matrix{real_entries ? AffExpr : GenericAffExpr{ComplexF64,VariableRef}}(undef, n, n)
         for a in 1:n, b in a:n
             i, j = idx[a], idx[b]
-            phase = conj(real_basis_phase(mm, monomials[i].term)) * real_basis_phase(mm, monomials[j].term)
+            phase = conj(basis_phase(mm, basis[i])) * basis_phase(mm, basis[j])
             re, im_ = expectation(mm, entry(i, j), phase)
-            if time_reversal
-                is_zero_expr(im_) || error("Entry ($i,$j) is not real: time-reversal reduction is invalid here")
+            if real_entries
+                is_zero_expr(im_) || error("Entry ($i,$j) is not real: the real-basis (time-reversal) reduction is invalid here")
                 X[a, b] = X[b, a] = re
             else
                 X[a, b] = re + 1.0im * im_
                 X[b, a] = re - 1.0im * im_
             end
         end
-        if time_reversal
+        if real_entries
             @constraint(mm.model, Symmetric(X) in PSDCone())
         else
             @constraint(mm.model, Hermitian(X) in HermitianPSDCone())
