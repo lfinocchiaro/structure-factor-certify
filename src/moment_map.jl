@@ -47,6 +47,10 @@ function vanishes_by_symmetry(mm::MomentMap, term)
     return (mm.symmetries.time_reversal && isodd(count_Y(term))) || any(sym -> z2_parity(term, sym) == 1, mm.symmetries.z2)
 end
 
+"Whether ρ(Q) for the Pauli string with id `uid` needs no new variable: Q = I, ρ(Q) = 0 by symmetry, or the variable exists."
+has_moment(mm::MomentMap, uid::Int) =
+    uid == 0 || vanishes_by_symmetry(mm, pauli_from_id(mm.L, uid).term) || haskey(mm.moments, mm.canonical_uid(uid))
+
 "JuMP variable ρ(Q) for the Pauli string with id `uid`, created on first call."
 function moment_variable!(mm::MomentMap, uid::Int)
     return get!(mm.moments, uid) do

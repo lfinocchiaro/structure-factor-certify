@@ -1,6 +1,9 @@
 # Time-dependent correlators. Included from runtests.jl, which defines SFC.
-# The "Time words and derivations" tests are pure algebra (no solver) and can be run alone with
+# The "Time words and derivations" tests build JuMP expressions but solve nothing; they can be run alone with
 #   julia --project -e 'using Test, StructureFactorCertify; const SFC = StructureFactorCertify; include("test/dynamics.jl")'
+
+using JuMP
+using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
 
 @testset "Time words and derivations" begin
 
@@ -202,6 +205,226 @@
         @test !SFC.supported_on(X1, inner; families = (RUN,))
         @test SFC.supported_on(Z1, inner; families = (RUN,)) && !SFC.supported_on(Z1, inner)
         @test SFC.supported_on(TimePolynomial(exact[1]) + TimePolynomial(exact[end]), inner; families = (RUN,))
+    end
+
+    @testset "Time moment map: classes and functionals" begin
+        chain = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.7))
+        translate(uid) = unique_id(PauliMonomial(5, SFC.translate_to_origin(chain, 5, pauli_from_id(5, uid).term)))
+        prodX = SFC.Z2_CANDIDATES[1]           # Z and Y odd, X even
+        static = MomentMap(Model(), 5, Symmetries(false, [prodX]), translate)
+        tm = TimeMomentMap(static, chain, 5; use_translation = true)
+        @test_throws ErrorException TimeMomentMap(static, chain, 4)
+        w5(fam, term; tpow = 0) = TimeWord(fam, PauliMonomial(5, term); tpow)
+        E(p::TimePolynomial) = SFC.expectation(tm, p)
+        E(w::TimeWord) = E(TimePolynomial(w))
+        same(a, b) = JuMP.isequal_canonical(a[1], b[1]) && JuMP.isequal_canonical(a[2], b[2])
+        conjugate(a, b) = JuMP.isequal_canonical(a[1], b[1]) && JuMP.isequal_canonical(a[2], -b[2])
+
+        # Z₁(0) Z₂(t): one class with its adjoint and its translates, Re and Im variables
+        w = last(w5(FROZEN, [3, 0, 0, 0, 0]) * w5(RUN, [0, 3, 0, 0, 0]))
+        @test !SFC.has_moment(tm, w)
+        e = E(w)
+        @test SFC.has_moment(tm, w) && length(tm.re) == 1 && length(tm.im) == 1
+        @test name(only(values(tm.re))) == "Re ω[[Z1](0) [Z2](t)]"
+        @test same(E(last(w5(FROZEN, [0, 0, 3, 0, 0]) * w5(RUN, [0, 0, 0, 3, 0]))), e)        # translate
+        @test conjugate(E(w'), e)                                                             # ψ(w†) = conj ψ(w)
+        @test same(E(2im * TimePolynomial(w)), (-2 * e[2], 2 * e[1]))
+        @test length(tm.re) == 1
+        # Hermitian word: real, no Im variable
+        h = last(time_word(5, [(FROZEN, PauliMonomial(5, [3, 0, 0, 0, 0])), (RUN, PauliMonomial(5, [0, 1, 0, 0, 0])),
+                               (FROZEN, PauliMonomial(5, [3, 0, 0, 0, 0]))]))
+        @test SFC.is_zero_expr(E(h)[2]) && length(tm.re) == 2 && length(tm.im) == 1
+        # b̃₁ words have their own variables
+        f = last(w5(FROZEN, [3, 0, 0, 0, 0]) * w5(FINAL, [0, 3, 0, 0, 0]))
+        E(f)
+        @test name(tm.re[f]) == "Re b₁[[Z1](0) [Z2](1)]"
+        # odd words vanish
+        @test all(SFC.is_zero_expr, E(last(w5(FROZEN, [3, 0, 0, 0, 0]) * w5(RUN, [0, 1, 0, 0, 0]))))
+        @test SFC.has_moment(tm, last(w5(FROZEN, [3, 0, 0, 0, 0]) * w5(RUN, [0, 1, 0, 0, 0])))
+        # σ̃(0)-only words: ρ(Q)/(r+1), from the static map (with its translation invariance)
+        X1, X2 = PauliMonomial(5, [1, 0, 0, 0, 0]), PauliMonomial(5, [0, 1, 0, 0, 0])
+        @test !SFC.has_moment(tm, TimeWord(FROZEN, X2; tpow = 2))
+        @test same(E(TimeWord(FROZEN, X2; tpow = 2)), SFC.expectation(static, from_monomial(X1), (1 / 3) + 0im))
+        @test SFC.has_moment(tm, TimeWord(FROZEN, X1)) && length(static.moments) == 1
+        @test same(E(TimePolynomial(TimeWord(5; tpow = 3), 2.0)), (zero(AffExpr) + 0.5, zero(AffExpr)))   # 2/(3+1)
+        @test SFC.has_moment(tm, TimeWord(5; tpow = 1))
+        # no functional evaluates σ̃(1) with σ̃ or t̃
+        @test_throws ErrorException E(last(w5(RUN, [3, 0, 0, 0, 0]) * w5(FINAL, [0, 3, 0, 0, 0])))
+        @test_throws ErrorException E(w5(FINAL, [3, 0, 0, 0, 0]; tpow = 1))
+        @test SFC.word_functional.([w, f, TimeWord(FROZEN, X1; tpow = 1), TimeWord(FROZEN, X1)]) == [:omega, :b1, :omega, :rho]
+        @test !any(startswith(name(x), "Re ω[t") for x in values(tm.re))     # t̃ʳ Q(σ̃(0)) never gets a variable
+        # PSD blocks over a basis of time words: sectors of ∏X
+        basis = [TimeWord(5), TimeWord(FROZEN, X1), w5(RUN, [0, 1, 0, 0, 0]), w5(FROZEN, [3, 0, 0, 0, 0]), w5(RUN, [0, 3, 0, 0, 0])]
+        sizes = SFC.add_psd_blocks!(tm, basis, (i, j) -> TimePolynomial(basis[i])' * TimePolynomial(basis[j]))
+        @test sizes == [3, 2]
+        @test num_constraints(tm.model, Vector{AffExpr}, MOI.HermitianPositiveSemidefiniteConeTriangle) == 2
+    end
+
+    @testset "Time moment map: exact moments of a state" begin
+        # ψ: ground state of the 3-site chain (unique, ∏X-even). With the variables set to its moments,
+        # ρ(Q) = ⟨Q⟩, b̃₁(w) = ⟨w(1)⟩ and ω̃(w) = ∫₀¹ ⟨w(t)⟩ dt (Simpson rule), every expectation is the exact
+        # value, and the differential constraint (C4) holds:
+        #   ψ(D(t̃ʲ w) - w|σ̃→σ̃(1) + δ_{j0} w|σ̃→σ̃(0)) = 0   for w in ⟨σ̃, σ̃(0)⟩.
+        chain = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.7))
+        static = MomentMap(Model(), n, Symmetries(false, [SFC.Z2_CANDIDATES[1]]))
+        tm = TimeMomentMap(static, chain, n)
+        ψ0 = eigen(Hermitian(Hm)).vectors[:, 1]
+        state(M) = ψ0' * M * ψ0
+        N = 200
+        weights = [(k == 0 || k == N ? 1 : isodd(k) ? 4 : 2) / (3N) for k in 0:N]
+        slices = [evaluator(t = k / N) for k in 0:N]
+        exact(w::TimeWord) = FINAL in w.fams ? state(evaluate(TimePolynomial(w))) :
+                             sum(a * state(ev(TimePolynomial(w))) for (a, ev) in zip(weights, slices))
+        exact(p::TimePolynomial) = sum((c * exact(w) for (w, c) in p.coefs); init = 0.0im)
+
+        evaluable(p) = all(w -> !(FINAL in w.fams && (RUN in w.fams || w.tpow > 0)), keys(p.coefs))
+        words = filter(evaluable, polys)
+        expressions = [SFC.expectation(tm, p) for p in words]
+        ftc = [D(p * TimeWord(n; tpow = j)) - SFC.retag(p, RUN => FINAL) + (j == 0) * SFC.retag(p, RUN => FROZEN)
+               for j in 0:2 for p in polys if all(w -> w.tpow == 0 && FINAL ∉ w.fams, keys(p.coefs))]
+        ftc_expressions = [SFC.expectation(tm, F) for F in ftc]
+        @test length(words) > 100 && length(ftc) > 200            # not vacuous: many words, classes and constraints
+        @test length(tm.re) > 80 && length(tm.im) > 50
+
+        moment_values = Dict{VariableRef,Float64}(v => real(state(pauli_matrix(uid))) for (uid, v) in static.moments)
+        for (rep, x) in tm.re
+            m = exact(rep)
+            moment_values[x] = real(m)
+            haskey(tm.im, rep) && (moment_values[tm.im[rep]] = imag(m))
+        end
+        @test all(abs(imag(exact(rep))) < 1e-9 for rep in keys(tm.re) if !haskey(tm.im, rep))   # real classes
+        val(e) = value(v -> moment_values[v], e)
+        @test all(abs(val(re) + 1im * val(im_) - exact(p)) < 1e-9 for (p, (re, im_)) in zip(words, expressions))
+        @test all(abs(val(re)) < 1e-6 && abs(val(im_)) < 1e-6 for (re, im_) in ftc_expressions)
+    end
+
+    @testset "Static part is the static relaxation" begin
+        # build_static_part! copies the first part of build_relaxation!: with the objective added, both must
+        # build the same model (same variables, constraints and coefficients, in the same order)
+        expr_string(e) = join([repr(constant(e)); [string(repr(c), "*", name(v))
+                               for (c, v) in sort!(collect(linear_terms(e)); by = t -> index(t[2]).value)]], " + ")
+        function fingerprint(model, obj)
+            io = IOBuffer()
+            println(io, join(name.(all_variables(model)), " "))
+            for (F, S) in list_of_constraint_types(model), c in all_constraints(model, F, S)
+                f = constraint_object(c).func
+                println(io, F, " in ", S, ": ", f isa AbstractVector ? join(expr_string.(f), "; ") : expr_string(f),
+                        " in ", repr(constraint_object(c).set))
+            end
+            println(io, "objective ", expr_string(obj))
+            return String(take!(io))
+        end
+        tfim = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.5))
+        square = Square_Lattice_2D(2, TFIM_2D_Interaction(1.0, 0.7))
+        zz(n, a, b) = from_monomial(PauliMonomial(n, [i in (a, b) ? 3 : 0 for i in 1:n]))
+        configs = [
+            (tfim, Relaxation(L = 5, d = 2), zz(5, 2, 3), true),
+            (tfim, Relaxation(L = 5, d = 2, use_time_reversal = false, rdm_size = 3), zz(5, 2, 3), true),
+            (tfim, Relaxation(L = 7, d = 2, basis = "contiguous", kms = AnticommutatorKMS(), use_translation = true,
+                              string_op = true), zz(7, 3, 4), true),
+            (square, Relaxation(L = 3, d = 2, basis = "contiguous"), zz(9, 5, 6), true),
+            (tfim, Relaxation(L = 4, d = 2), zz(4, 2, 3), false),
+        ]
+        for (system, relax, objective, with_kms) in configs
+            model, model′ = Model(), Model()
+            obj = SFC.build_relaxation!(model, system, relax, objective; with_kms, verbose = false)
+            mm, H, info = SFC.build_static_part!(model′, system, relax, [objective]; with_kms)
+            @test fingerprint(model′, first(SFC.expectation(mm, objective))) == fingerprint(model, obj)
+        end
+        # use_time_reversal overrides the field of the relaxation
+        model, model′ = Model(), Model()
+        obj = SFC.build_relaxation!(model, tfim, Relaxation(L = 5, d = 2, use_time_reversal = false), zz(5, 2, 3);
+                                    with_kms = true, verbose = false)
+        mm, H, info = SFC.build_static_part!(model′, tfim, Relaxation(L = 5, d = 2), [zz(5, 2, 3)];
+                                             with_kms = true, use_time_reversal = false)
+        @test fingerprint(model′, first(SFC.expectation(mm, zz(5, 2, 3)))) == fingerprint(model, obj)
+        @test !info.symmetries.time_reversal && !mm.symmetries.time_reversal && [s.name for s in info.symmetries.z2] == ["∏X"]
+        @test H.coefs == get_hamiltonian(tfim.interaction, 5).coefs
+        @test info.basis_size == 1 + 5 * 3 + 10 * 9 && info.n_stat > 0 && !isempty(info.sizes_N)
+        @test redirect_stdout(() -> SFC.print_static_part(tfim, Relaxation(L = 5, d = 2), info), devnull) === nothing
+    end
+
+    @testset "Time relaxation: the ground state of the window is feasible" begin
+        # On the open chain of L sites, the ground state of H_W evolved with H_W gives a value to every
+        # variable: ρ(Q) = ⟨Q⟩, b̃₁(w) = ⟨w(1)⟩, ω̃(w) = ∫₀¹ ⟨w(t)⟩ dt (Gauss–Legendre). This point must satisfy all
+        # the constraints (C1)–(C5): equalities, and PSD blocks of ρ, ω̃, b̃₁ and (C3). (No translation
+        # invariance: the open chain does not have it.) With the wrong sign of τ, (C4) must fail.
+        L, τ₄ = 4, 0.9
+        chain = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.7))
+        E, V = eigen(Hermitian(dense_matrix(get_hamiltonian(chain.interaction, L))))
+        ψ₀ = V[:, 1]
+        U(s) = V * Diagonal(exp.(-1im * s .* E)) * V'                      # e^{-iHs}
+        pm = Dict(uid => dense_matrix(from_monomial(pauli_from_id(L, uid))) for uid in 0:4^L-1)
+        m = 20                                                             # Gauss–Legendre on [0, 1] (Golub–Welsch)
+        GL = eigen(SymTridiagonal(zeros(m), [k / sqrt(4k^2 - 1) for k in 1:m-1]))
+        nodes, gl_weights = (GL.values .+ 1) ./ 2, GL.vectors[1, :] .^ 2
+        U_nodes, U₁ = [U(τ₄ * t) for t in nodes], U(τ₄)
+        function word_value(w, U_run)
+            M = one(U₁)
+            for (fam, uid) in zip(w.fams, w.uids)
+                Uf = fam == FROZEN ? one(U₁) : fam == RUN ? U_run : U₁
+                M = M * (Uf' * pm[uid] * Uf)
+            end
+            return ψ₀' * M * ψ₀
+        end
+        exact(w) = FINAL in w.fams ? word_value(w, U₁) :
+                   sum(a * t^w.tpow * word_value(w, Ut) for (a, t, Ut) in zip(gl_weights, nodes, U_nodes))
+
+        Z(s) = PauliMonomial(L, [i == s ? 3 : 0 for i in 1:L])
+        objective = TimePolynomial(FROZEN, Z(2)) * TimePolynomial(FINAL, Z(3))       # Z₂(0) Z₃(1)
+        exact_objective = ψ₀' * pm[unique_id(Z(2))] * U₁' * pm[unique_id(Z(3))] * U₁ * ψ₀
+
+        # Matrix of a PSD constraint from the values of its vectorized upper triangle (MOI conventions)
+        function constraint_matrix(x, set)
+            d = MOI.side_dimension(set)
+            M, k = zeros(ComplexF64, d, d), 0
+            for j in 1:d, i in 1:j
+                k += 1
+                M[i, j] = M[j, i] = x[k]
+            end
+            if set isa MOI.HermitianPositiveSemidefiniteConeTriangle
+                for j in 2:d, i in 1:j-1
+                    k += 1
+                    M[i, j] += 1im * x[k]
+                    M[j, i] -= 1im * x[k]
+                end
+            end
+            return Hermitian(M)
+        end
+
+        # Build at time τ, set the variables to the moments of the state at τ₄, and return the largest
+        # violation of an equality, the smallest eigenvalue of a PSD block, ψ(objective) and the summary
+        function check_state(trelax, τ)
+            model = Model()
+            (re, im_), tm, info = SFC.build_time_relaxation!(model, chain, trelax, τ, objective)
+            vals = Dict{VariableRef,Float64}(v => real(ψ₀' * pm[uid] * ψ₀) for (uid, v) in tm.static.moments)
+            for (rep, x) in tm.re
+                value_rep = exact(rep)
+                vals[x] = real(value_rep)
+                haskey(tm.im, rep) && (vals[tm.im[rep]] = imag(value_rep))
+            end
+            @assert length(vals) == num_variables(model)
+            val(e) = value(v -> vals[v], e)
+            equalities = all_constraints(model, AffExpr, MOI.EqualTo{Float64})
+            blocks = [c for (F, S) in list_of_constraint_types(model) if F == Vector{AffExpr} for c in all_constraints(model, F, S)]
+            violation = maximum(abs(val(constraint_object(c).func) - constraint_object(c).set.value) for c in equalities)
+            λ = minimum(eigmin(constraint_matrix(val.(constraint_object(c).func), constraint_object(c).set)) for c in blocks)
+            # static M, N (two ∏X sectors each), Γ[ω̃], Γ[b̃₁], (C3) (two sectors each)
+            @test length(blocks) == 10 && length(equalities) > length(info.ftc)
+            return violation, λ, val(re) + 1im * val(im_), info
+        end
+
+        static = Relaxation(L = L, d = 2, basis = "contiguous")
+        for time_reversal in (false, true)
+            trelax = TimeRelaxation(; static, kt = 1, d_time = 2, time_reversal)
+            violation, λ, value_objective, info = check_state(trelax, τ₄)
+            @test length(info.ftc) > 100 && !isempty(info.sizes_loc) && info.static.symmetries.time_reversal == time_reversal
+            @test violation < 1e-9
+            @test λ > -1e-9
+            @test abs(value_objective - exact_objective) < 1e-12
+        end
+        violation, _, _, _ = check_state(TimeRelaxation(; static, kt = 1, d_time = 2), -τ₄)
+        @test violation > 1e-3                                             # (C4) detects the wrong dynamics
     end
 
 end
