@@ -12,13 +12,13 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
     word(fam, term; tpow = 0) = TimeWord(fam, P(term); tpow)
     approx_eq(A, B; tol = 1e-9) = maximum(abs, A - B) < tol
 
-    # Dense representation on n qubits: σ̃(0) ↦ σ, σ̃ ↦ σ(t) = e^{iHτt} σ e^{-iHτt}, σ̃(1) ↦ σ(1), t̃ ↦ t.
+    # Dense representation on n qubits: σ̃(0) ↦ σ, σ̃ ↦ σ(t) = e^{iH t_f t} σ e^{-iH t_f t}, σ̃(1) ↦ σ(1), t̃ ↦ t.
     # Each family satisfies the Pauli algebra, so evaluating normal forms must be multiplicative.
     Hm = dense_matrix(get_hamiltonian(TFIM_1D_Interaction(1.0, 0.7), n))
     pauli_matrices = Dict(uid => dense_matrix(from_monomial(pauli_from_id(n, uid))) for uid in 0:4^n-1)
     pauli_matrix(uid) = pauli_matrices[uid]
-    function evaluator(; τ = 0.8, t = 0.3)
-        U = Dict(FROZEN => one(Hm), RUN => exp(-1im * τ * t * Hm), FINAL => exp(-1im * τ * Hm))
+    function evaluator(; t_f = 0.8, t = 0.3)
+        U = Dict(FROZEN => one(Hm), RUN => exp(-1im * t_f * t * Hm), FINAL => exp(-1im * t_f * Hm))
         return function (p::TimePolynomial)
             total = zero(Hm)
             for (w, c) in p.coefs
@@ -71,7 +71,7 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
 
     @testset "Collapse and retag" begin
         untimed = filter(p -> all(w -> w.tpow == 0, keys(p.coefs)), polys)
-        @test all(approx_eq(evaluator(τ = 0.0)(p), dense_matrix(SFC.collapse(p))) for p in untimed)   # one time
+        @test all(approx_eq(evaluator(t_f = 0.0)(p), dense_matrix(SFC.collapse(p))) for p in untimed)   # one time
         @test all(approx_eq(evaluate(SFC.retag(p, RUN => FINAL)), evaluator(t = 1.0)(p)) for p in untimed)
         @test all(approx_eq(evaluate(SFC.retag(p, RUN => FROZEN)), evaluator(t = 0.0)(p)) for p in untimed)
         @test_throws ErrorException SFC.collapse(TimeWord(n; tpow = 1))
@@ -131,11 +131,11 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
         @test approx_eq(evaluate(h), Hm)   # H(σ(t)) = H
     end
 
-    # Derivations, with the τ of `evaluate`
-    τ = 0.8
+    # Derivations, with the t_f of `evaluate`
+    t_f = 0.8
     cache = CommutatorCache(get_hamiltonian(TFIM_1D_Interaction(1.0, 0.7), n))
     δ(p; families = instances(TimeFamily)) = hamiltonian_derivation(cache, p; families)
-    D(p) = time_derivative(cache, p, τ)
+    D(p) = time_derivative(cache, p, t_f)
     few = polys[1:40]
 
     @testset "Hamiltonian derivation" begin
@@ -165,7 +165,7 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
         @test SFC.t_derivative(TimeWord(n; tpow = 3)).coefs == Dict(TimeWord(n; tpow = 2) => 3.0 + 0im)
         @test iszero(D(TimePolynomial(word(FROZEN, [3, 0, 0])))) && iszero(D(TimePolynomial(word(FINAL, [3, 0, 0]))))
         @test iszero(time_derivative(cache, word(RUN, [3, 0, 0]), 0.0))
-        @test iszero(time_derivative(cache, word(RUN, [3, 0, 0]), τ) - 1im * τ * δ(word(RUN, [3, 0, 0])))
+        @test iszero(time_derivative(cache, word(RUN, [3, 0, 0]), t_f) - 1im * t_f * δ(word(RUN, [3, 0, 0])))
     end
 
     @testset "Fundamental theorem of calculus" begin
@@ -199,9 +199,9 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
         candidates = [last(Z1 * block(RUN, s, a, b)) for s in 1:L-1 for a in 0:3 for b in 0:3 if a + b > 0]
         exact = filter(w -> SFC.supported_on(w, inner; families = (RUN,)), candidates)
         @test length(exact) == 3 + 15 + 15 + 3    # blocks on site 2, on (2, 3), on (3, 4), on site 4
-        @test all(iszero(embed(time_derivative(small, w, τ)) - time_derivative(large, embed(w), τ)) for w in exact)
+        @test all(iszero(embed(time_derivative(small, w, t_f)) - time_derivative(large, embed(w), t_f)) for w in exact)
         X1 = last(Z1 * block(RUN, 1, 1, 0))                              # X₁(t) misses the bond (0, 1)
-        @test !iszero(embed(time_derivative(small, X1, τ)) - time_derivative(large, embed(X1), τ))
+        @test !iszero(embed(time_derivative(small, X1, t_f)) - time_derivative(large, embed(X1), t_f))
         @test !SFC.supported_on(X1, inner; families = (RUN,))
         @test SFC.supported_on(Z1, inner; families = (RUN,)) && !SFC.supported_on(Z1, inner)
         @test SFC.supported_on(TimePolynomial(exact[1]) + TimePolynomial(exact[end]), inner; families = (RUN,))
@@ -348,8 +348,8 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
         # On the open chain of L sites, the ground state of H_W evolved with H_W gives a value to every
         # variable: ρ(Q) = ⟨Q⟩, b̃₁(w) = ⟨w(1)⟩, ω̃(w) = ∫₀¹ ⟨w(t)⟩ dt (Gauss–Legendre). This point must satisfy all
         # the constraints (C1)–(C5): equalities, and PSD blocks of ρ, ω̃, b̃₁ and (C3). (No translation
-        # invariance: the open chain does not have it.) With the wrong sign of τ, (C4) must fail.
-        L, τ₄ = 4, 0.9
+        # invariance: the open chain does not have it.) With the wrong sign of t_f, (C4) must fail.
+        L, t_f₄ = 4, 0.9
         chain = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.7))
         E, V = eigen(Hermitian(dense_matrix(get_hamiltonian(chain.interaction, L))))
         ψ₀ = V[:, 1]
@@ -358,7 +358,7 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
         m = 20                                                             # Gauss–Legendre on [0, 1] (Golub–Welsch)
         GL = eigen(SymTridiagonal(zeros(m), [k / sqrt(4k^2 - 1) for k in 1:m-1]))
         nodes, gl_weights = (GL.values .+ 1) ./ 2, GL.vectors[1, :] .^ 2
-        U_nodes, U₁ = [U(τ₄ * t) for t in nodes], U(τ₄)
+        U_nodes, U₁ = [U(t_f₄ * t) for t in nodes], U(t_f₄)
         function word_value(w, U_run)
             M = one(U₁)
             for (fam, uid) in zip(w.fams, w.uids)
@@ -392,11 +392,13 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
             return Hermitian(M)
         end
 
-        # Build at time τ, set the variables to the moments of the state at τ₄, and return the largest
-        # violation of an equality, the smallest eigenvalue of a PSD block, ψ(objective) and the summary
-        function check_state(trelax, τ)
+        # Build at time t_f_build and move to t_f (set_time!), set the variables to the moments of the state at t_f₄,
+        # and return the largest violation of an equality, the smallest eigenvalue of a PSD block, ψ(objective)
+        # and the summary
+        function check_state(trelax, t_f; t_f_build = t_f)
             model = Model()
-            (re, im_), tm, info = SFC.build_time_relaxation!(model, chain, trelax, τ, objective)
+            (re, im_), tm, info = SFC.build_time_relaxation!(model, chain, trelax, t_f_build, objective)
+            t_f_build == t_f || SFC.set_time!(info.ftc, t_f)
             vals = Dict{VariableRef,Float64}(v => real(ψ₀' * pm[uid] * ψ₀) for (uid, v) in tm.static.moments)
             for (rep, x) in tm.re
                 value_rep = exact(rep)
@@ -417,14 +419,43 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
         static = Relaxation(L = L, d = 2, basis = "contiguous")
         for time_reversal in (false, true)
             trelax = TimeRelaxation(; static, kt = 1, d_time = 2, time_reversal)
-            violation, λ, value_objective, info = check_state(trelax, τ₄)
+            violation, λ, value_objective, info = check_state(trelax, t_f₄)
             @test length(info.ftc) > 100 && !isempty(info.sizes_loc) && info.static.symmetries.time_reversal == time_reversal
             @test violation < 1e-9
             @test λ > -1e-9
             @test abs(value_objective - exact_objective) < 1e-12
         end
-        violation, _, _, _ = check_state(TimeRelaxation(; static, kt = 1, d_time = 2), -τ₄)
+        violation, _, _, _ = check_state(TimeRelaxation(; static, kt = 1, d_time = 2), -t_f₄)
         @test violation > 1e-3                                             # (C4) detects the wrong dynamics
+        violation, λ, _, _ = check_state(TimeRelaxation(; static, kt = 1, d_time = 2), t_f₄; t_f_build = 0.3)
+        @test violation < 1e-9 && λ > -1e-9                                # built at another t_f, moved to t_f₄
+    end
+
+    @testset "Time relaxation: changing t_f in place" begin
+        # The model built at t_f = 0.3 and moved to t_f = 0.8 by set_time! is the model built at t_f = 0.8
+        chain = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.7))
+        objective = TimePolynomial(FROZEN, PauliMonomial(5, [0, 3, 0, 0, 0])) * TimePolynomial(FINAL, PauliMonomial(5, [0, 0, 3, 0, 0]))
+        trelax = TimeRelaxation(static = Relaxation(L = 5, d = 2, basis = "contiguous", use_translation = true))
+        function built(t_f)
+            model = Model()
+            _, _, info = SFC.build_time_relaxation!(model, chain, trelax, t_f, objective)
+            return model, info
+        end
+        model, info = built(0.3)
+        SFC.set_time!(info.ftc, 0.8)
+        model′, info′ = built(0.8)
+        function normal_form(c)
+            o = constraint_object(c.ref)
+            return Dict(name(v) => a for (a, v) in linear_terms(o.func) if abs(a) > 1e-14), o.set.value
+        end
+        @test num_variables(model) == num_variables(model′)
+        @test length(info.ftc) == length(info′.ftc) > 100
+        @test all(zip(info.ftc, info′.ftc)) do (c, c′)
+            (f, r), (f′, r′) = normal_form(c), normal_form(c′)
+            keys(f) == keys(f′) && all(abs(f[k] - f′[k]) < 1e-12 for k in keys(f)) && abs(r - r′) < 1e-12
+        end
+        _, _, info₀ = SFC.build_time_relaxation!(Model(), chain, trelax, 0.0, objective)
+        @test length(info₀.ftc) == length(info.ftc)                        # the same constraints at t_f = 0
     end
 
 end

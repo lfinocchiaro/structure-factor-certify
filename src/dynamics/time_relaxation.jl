@@ -1,7 +1,7 @@
 ## -------
 # Relaxation of two-time ground-state problems
 #
-# Time is rescaled to t ∈ [0, 1], σ(t) = e^{iHτt} σ e^{-iHτt}, and the relaxation has three functionals (see
+# Time is rescaled to t ∈ [0, 1], σ(t) = e^{iH t_f t} σ e^{-iH t_f t}, and the relaxation has three functionals (see
 # words.jl and time_moment_map.jl): ρ = b̃₀ on σ̃(0), ω̃ on (t̃, σ̃, σ̃(0)) and b̃₁ on (σ̃(1), σ̃(0)). With P
 # running over the Pauli strings of degree ≤ d_time on the inner sites of the window (where 𝒟 is exact),
 # and Q over those on the whole window:
@@ -10,7 +10,9 @@
 #   (C2) ω̃(t̃ʳ Q(σ̃(0))) = ρ(Q)/(r+1), b̃₁(Q(σ̃(0))) = ρ(Q): built into the moment map;
 #   (C3) (ω̃(uᵢ†(t̃ - t̃²)uⱼ)) ≽ 0, uᵢ in the basis of Γ[ω̃] with r ≤ kt - 1;
 #   (C4) ω̃(𝒟(t̃ʲ w)) = b̃₁(w|σ̃→σ̃(1)) - δ_{j0} ρ(w|σ̃→σ̃(0)), for the words w of the entries of Γ[ω̃] (without
-#        t̃) and j ≤ 2kt, imposed only when every word of the equation already has a moment (closure rule);
+#        t̃) and j ≤ 2kt, imposed only when every word of the equation already has a moment (closure rule).
+#        t_f enters only as the coefficient of the i t_f δ part of 𝒟, so the model at another t_f is obtained by
+#        changing these coefficients (`set_time!`);
 #   (C5) the static relaxation of ρ (moment matrix, KMS, stationarity, RDMs, strings): build_static_part!.
 # The optional constraints of the plan (stationary marginals, KMS of mixed words) are not included.
 # --------
@@ -76,27 +78,68 @@ function _localizing_entry(basis::Vector{TimeWord})
 end
 
 """
-    differential_constraint(cache, w, j, τ) -> TimePolynomial
+    differential_constraint_parts(cache, w, j) -> (F₀::TimePolynomial, F₁::TimePolynomial)
 
-F = 𝒟(t̃ʲ w) - w|σ̃→σ̃(1) + δ_{j0} w|σ̃→σ̃(0), for a word `w` of σ̃ and σ̃(0) without t̃: the fundamental
-theorem of calculus ∫₀¹ dt d/dt[tʲ w(t)] = w(1) - δ_{j0} w(0) is the constraint ψ(F) = 0 (C4).
+The fundamental theorem of calculus ∫₀¹ dt d/dt[tʲ w(t)] = w(1) - δ_{j0} w(0), for a word `w` of σ̃ and σ̃(0)
+without t̃, is the constraint ψ(F₀ + t_f F₁) = 0 (C4), with
+    F₀ = ∂_t̃(t̃ʲ w) - w|σ̃→σ̃(1) + δ_{j0} w|σ̃→σ̃(0),    F₁ = i t̃ʲ δ_RUN(w),
+since 𝒟 = ∂_t̃ + i t_f δ_RUN. Only the coefficient t_f of F₁ depends on the time.
 """
-function differential_constraint(cache::CommutatorCache, w::TimeWord, j::Int, τ::Real)
+function differential_constraint_parts(cache::CommutatorCache, w::TimeWord, j::Int)
     (w.tpow == 0 && FINAL ∉ w.fams) || error("The fundamental theorem of calculus applies to words of σ̃, σ̃(0) without t̃, not to $w")
-    F = time_derivative(cache, _tshift(w, j), τ) - retag(TimePolynomial(w), RUN => FINAL)
-    return j == 0 ? F + retag(TimePolynomial(w), RUN => FROZEN) : F
+    tw = _tshift(w, j)
+    F₀ = t_derivative(tw) - retag(TimePolynomial(w), RUN => FINAL)
+    j == 0 && (F₀ = F₀ + retag(TimePolynomial(w), RUN => FROZEN))
+    F₁ = 1im * hamiltonian_derivation(cache, tw; families = (RUN,))
+    return F₀, F₁
+end
+
+"F₀ + t_f F₁ = 𝒟(t̃ʲ w) - w|σ̃→σ̃(1) + δ_{j0} w|σ̃→σ̃(0): ψ(F) = 0 is the constraint (C4) (see `differential_constraint_parts`)."
+function differential_constraint(cache::CommutatorCache, w::TimeWord, j::Int, t_f::Real)
+    F₀, F₁ = differential_constraint_parts(cache, w, j)
+    return F₀ + t_f * F₁
 end
 
 """
-    add_differential_constraints!(tm, cache, τ, candidates, inner, jmax) -> Vector{ConstraintRef}
+    DifferentialConstraint(ref, e₀, e₁)
 
-Impose (C4), ψ(`differential_constraint`(cache, w, j, τ)) = 0 (real and imaginary parts), for the words `w`
-of `candidates` and 0 ≤ j ≤ `jmax`: once per class of w (w†, and translates), on an instance whose running
-blocks lie on the sites `inner`, and only if every word of the equation already has a moment (closure rule).
-Words without running blocks give trivial equations and are skipped.
+A constraint (C4) of the model, e₀ + t_f e₁ = 0, with e₀ and e₁ the real (or imaginary) parts of ψ(F₀) and
+ψ(F₁) (`differential_constraint_parts`). `set_time!` changes t_f in place.
 """
-function add_differential_constraints!(tm::TimeMomentMap, cache::CommutatorCache, τ::Real, candidates, inner, jmax::Int)
-    refs = ConstraintRef[]
+struct DifferentialConstraint
+    ref::ConstraintRef
+    e₀::AffExpr
+    e₁::AffExpr
+end
+
+"""
+    set_time!(constraints::Vector{DifferentialConstraint}, t_f)
+
+Set the time of the constraints (C4) to t_f, by changing their coefficients: the model is then the relaxation
+at time t_f (every other constraint, and the set of constraints (C4), are independent of t_f).
+"""
+function set_time!(constraints::Vector{DifferentialConstraint}, t_f::Real)
+    for c in constraints
+        e = c.e₀ + t_f * c.e₁
+        for v in union(keys(c.e₀.terms), keys(c.e₁.terms))
+            set_normalized_coefficient(c.ref, v, get(e.terms, v, 0.0))
+        end
+        set_normalized_rhs(c.ref, -constant(e))
+    end
+    return constraints
+end
+
+"""
+    add_differential_constraints!(tm, cache, t_f, candidates, inner, jmax) -> Vector{DifferentialConstraint}
+
+Impose (C4), ψ(F₀ + t_f F₁) = 0 (real and imaginary parts, `differential_constraint_parts`), for the words `w`
+of `candidates` and 0 ≤ j ≤ `jmax`: once per class of w (w†, and translates), on an instance whose running
+blocks lie on the sites `inner`, and only if every word of F₀ and F₁ already has a moment (closure rule; it
+is applied to both parts, so that the constraints are the same at every t_f). Words without running blocks
+give trivial equations and are skipped.
+"""
+function add_differential_constraints!(tm::TimeMomentMap, cache::CommutatorCache, t_f::Real, candidates, inner, jmax::Int)
+    constraints = DifferentialConstraint[]
     done = Set{TimeWord}()
     for w in sort!(collect(candidates))
         RUN in w.fams || continue                                    # 𝒟 acts on t̃ only: 0 = 0
@@ -106,28 +149,31 @@ function add_differential_constraints!(tm::TimeMomentMap, cache::CommutatorCache
         key in done && continue
         push!(done, key)
         for j in 0:jmax
-            F = differential_constraint(cache, w, j, τ)
-            has_moment(tm, F) || continue
-            for e in expectation(tm, F)
-                is_zero_expr(e) && continue
-                push!(refs, @constraint(tm.model, e == 0))
+            F₀, F₁ = differential_constraint_parts(cache, w, j)
+            (has_moment(tm, F₀) && has_moment(tm, F₁)) || continue
+            (re₀, im₀), (re₁, im₁) = expectation(tm, F₀), expectation(tm, F₁)
+            for (e₀, e₁) in ((re₀, re₁), (im₀, im₁))
+                is_zero_expr(e₀) && is_zero_expr(e₁) && continue
+                ref = @constraint(tm.model, e₀ + t_f * e₁ == 0)
+                push!(constraints, DifferentialConstraint(ref, e₀, e₁))
             end
         end
     end
-    return refs
+    return constraints
 end
 
 """
-    build_time_relaxation!(model, system, trelax, τ, objective::TimePolynomial; verbose = false)
+    build_time_relaxation!(model, system, trelax, t_f, objective::TimePolynomial; verbose = false)
         -> ((re, im), tm::TimeMomentMap, info::NamedTuple)
 
-Add the variables and constraints (C1)–(C5) of the relaxation `trelax` at time τ to `model` (see the
+Add the variables and constraints (C1)–(C5) of the relaxation `trelax` at time t_f to `model` (see the
 header of `time_relaxation.jl`), and return the real and imaginary parts of ψ(objective) as affine
-expressions, the time moment map and a summary `info` (block sizes, and the references `ftc` of the
-constraints (C4), the only ones that depend on τ). The Z₂ symmetries are those of the Hamiltonian under
+expressions, the time moment map and a summary `info`: block sizes, and the constraints (C4) `info.ftc`,
+the only ones that depend on t_f (`set_time!(info.ftc, t_f′)` turns the model into the relaxation at t_f′). The
+set of constraints does not depend on t_f. The Z₂ symmetries are those of the Hamiltonian under
 which every word of `objective` is even. Errors if the objective contains words absent from the relaxation.
 """
-function build_time_relaxation!(model::Model, system::Spin_Lattice, trelax::TimeRelaxation, τ::Real,
+function build_time_relaxation!(model::Model, system::Spin_Lattice, trelax::TimeRelaxation, t_f::Real,
                                 objective::TimePolynomial; verbose::Bool = false)
     relax = trelax.static
     n = num_sites(system, relax.L)
@@ -149,7 +195,7 @@ function build_time_relaxation!(model::Model, system::Spin_Lattice, trelax::Time
     # (C4) fundamental theorem of calculus, on the words of Γ[ω̃]
     candidates = Set(_untimed(last(u' * v)) for u in omega for v in omega)
     inner = window_sites(system, relax.L; edge = false)
-    ftc = add_differential_constraints!(tm, CommutatorCache(H), τ, candidates, inner, 2 * trelax.kt)
+    ftc = add_differential_constraints!(tm, CommutatorCache(H), t_f, candidates, inner, 2 * trelax.kt)
 
     n_variables = num_variables(model)
     re, im_ = expectation(tm, objective)
@@ -159,15 +205,15 @@ function build_time_relaxation!(model::Model, system::Spin_Lattice, trelax::Time
     info = (; static = static_info, basis_omega = length(omega), basis_b1 = length(b1), basis_loc = length(localizing),
             sizes_omega, sizes_b1, sizes_loc, ftc, n_static_moments = length(mm.moments),
             n_time_moments = length(tm.re) + length(tm.im), build_time = time() - t0)
-    verbose && print_time_relaxation(system, trelax, τ, info)
+    verbose && print_time_relaxation(system, trelax, t_f, info)
     return (re, im_), tm, info
 end
 
 "Print the summary `info` of `build_time_relaxation!`."
-function print_time_relaxation(system::Spin_Lattice, trelax::TimeRelaxation, τ::Real, info::NamedTuple)
+function print_time_relaxation(system::Spin_Lattice, trelax::TimeRelaxation, t_f::Real, info::NamedTuple)
     println("  Static part (ρ), time reversal = $(trelax.time_reversal):")
     print_static_part(system, trelax.static, info.static)
-    println("  Time part, τ = $τ, kt = $(trelax.kt), d_time = $(trelax.d_time) ($(trelax.static.basis)):")
+    println("  Time part, t_f = $t_f, kt = $(trelax.kt), d_time = $(trelax.d_time) ($(trelax.static.basis)):")
     println("  Γ[ω̃] blocks      : $(info.sizes_omega)  (basis $(info.basis_omega), complex)")
     println("  Γ[b̃₁] blocks     : $(info.sizes_b1)  (basis $(info.basis_b1), complex)")
     isempty(info.sizes_loc) || println("  (C3) blocks      : $(info.sizes_loc)  (basis $(info.basis_loc))")

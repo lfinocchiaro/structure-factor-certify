@@ -8,8 +8,8 @@
 #     of Bₖ. Each family satisfies the Pauli algebra and H is the same polynomial in every family, so this is
 #     a derivation of the whole algebra. Every [H, Bₖ] is a combination of Pauli strings different from the
 #     identity, so the words of δ_F(w) are in normal form: no block merges with its neighbours.
-#   - 𝒟, the derivative in the rescaled time t ∈ [0, 1]: 𝒟t̃ = 1, 𝒟σ̃(0) = 𝒟σ̃(1) = 0 and 𝒟σ̃ = iτ[H, σ̃], since
-#     σ(t) = e^{iHτt} σ e^{-iHτt}. Hence 𝒟 = ∂_t̃ + iτ δ_RUN, with ∂_t̃(t̃ʲ w) = j t̃ʲ⁻¹ w.
+#   - 𝒟, the derivative in the rescaled time t ∈ [0, 1]: 𝒟t̃ = 1, 𝒟σ̃(0) = 𝒟σ̃(1) = 0 and 𝒟σ̃ = i t_f[H, σ̃], since
+#     σ(t) = e^{iH t_f t} σ e^{-iH t_f t}. Hence 𝒟 = ∂_t̃ + i t_f δ_RUN, with ∂_t̃(t̃ʲ w) = j t̃ʲ⁻¹ w.
 # The Hamiltonian is the one of the window, `get_hamiltonian(interaction, n)` (open boundaries): [H, B]
 # equals the commutator with the infinite-lattice Hamiltonian only if B is supported on the inner sites
 # `window_sites(system, L; edge = false)`. Use `supported_on` to check it.
@@ -82,14 +82,14 @@ t_derivative(w::TimeWord) =
 t_derivative(p::TimePolynomial) = _extend_linearly(t_derivative, p)
 
 """
-    time_derivative(c::CommutatorCache, w, τ) -> TimePolynomial
+    time_derivative(c::CommutatorCache, w, t_f) -> TimePolynomial
 
-𝒟w = ∂_t̃ w + iτ δ_RUN(w), the derivative of `w` with respect to the rescaled time t ∈ [0, 1] when the
-running operators evolve as σ(t) = e^{iHτt} σ e^{-iHτt} and σ̃(0), σ̃(1) are constant. `w` can also be a
+𝒟w = ∂_t̃ w + i t_f δ_RUN(w), the derivative of `w` with respect to the rescaled time t ∈ [0, 1] when the
+running operators evolve as σ(t) = e^{iH t_f t} σ e^{-iH t_f t} and σ̃(0), σ̃(1) are constant. `w` can also be a
 `TimePolynomial`. The two parts are `t_derivative` and `hamiltonian_derivation(c, w; families = (RUN,))`.
 """
-time_derivative(c::CommutatorCache, w::Union{TimeWord,TimePolynomial}, τ::Real) =
-    t_derivative(w) + (1im * τ) * hamiltonian_derivation(c, w; families = (RUN,))
+time_derivative(c::CommutatorCache, w::Union{TimeWord,TimePolynomial}, t_f::Real) =
+    t_derivative(w) + (1im * t_f) * hamiltonian_derivation(c, w; families = (RUN,))
 
 """
     supported_on(w, sites; families = instances(TimeFamily)) -> Bool
