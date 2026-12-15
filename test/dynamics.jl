@@ -319,7 +319,7 @@ using LinearAlgebra: Diagonal, Hermitian, SymTridiagonal, eigen, eigmin
         zz(n, a, b) = from_monomial(PauliMonomial(n, [i in (a, b) ? 3 : 0 for i in 1:n]))
         configs = [
             (tfim, Relaxation(L = 5, d = 2), zz(5, 2, 3), true),
-            (tfim, Relaxation(L = 5, d = 2, use_time_reversal = false, rdm_size = 3), zz(5, 2, 3), true),
+            (tfim, Relaxation(L = 5, d = 2, use_time_reversal = false, rdm_shape = 3), zz(5, 2, 3), true),
             (tfim, Relaxation(L = 7, d = 2, basis = "contiguous", kms = AnticommutatorKMS(), use_translation = true,
                               string_op = true), zz(7, 3, 4), true),
             (square, Relaxation(L = 3, d = 2, basis = "contiguous"), zz(9, 5, 6), true),

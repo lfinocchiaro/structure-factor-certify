@@ -14,8 +14,9 @@ export PauliMonomial, PauliPolynomial
 export unique_id, pauli_from_id, from_monomial, commutator
 
 # Interactions, lattices and Hamiltonians
-export Interaction, TFIM_1D_Interaction, XY_1D_Interaction, Heisenberg_1D_Interaction, TFIM_2D_Interaction
-export interaction_range, get_hamiltonian, local_term
+export Interaction, TFIM_1D_Interaction, XY_1D_Interaction, Heisenberg_1D_Interaction
+export Square_Lattice_Interaction, TFIM_2D_Interaction, Heisenberg_2D_Interaction, J1J2_2D_Interaction
+export interaction_range, get_hamiltonian, local_term, site_terms, bond_offsets, square_term, energy_density
 export Spin_Lattice, Spin_Lattice_1D, Square_Lattice_2D, num_sites
 
 # Symmetries and moment variables
@@ -24,6 +25,7 @@ export MomentMap
 
 # Relaxation
 export Relaxation, KMSCondition, CommutatorKMS, AnticommutatorKMS
+export RDMShape, RDM_SHAPES, rdm_shape_label
 export Abstract_Problem, compute_bounds
 
 # Problems
@@ -39,9 +41,9 @@ include("pauli.jl")
 include("interactions.jl")
 include("symmetries.jl")
 include("moment_map.jl")
+include("reduced_density_matrix.jl")   # before relaxation.jl, which uses RDMShape
 include("relaxation.jl")
 include("string_operators.jl")
-include("reduced_density_matrix.jl")
 include("problems/gs_energy.jl")
 include("problems/gs_observable.jl")
 include("problems/structure_factor.jl")

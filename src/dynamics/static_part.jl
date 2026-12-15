@@ -7,8 +7,7 @@
 # copied here.
 #
 # KEEP IN SYNC with `build_relaxation!` (relaxation.jl): test/dynamics.jl checks that both build the same
-# model. When the square-lattice branch is merged (rdm_size → rdm_shape), update the RDM call below, and
-# make `build_relaxation!` call `build_static_part!` instead of keeping two copies.
+# model. TODO: make `build_relaxation!` call `build_static_part!` instead of keeping two copies.
 # --------
 
 """
@@ -43,7 +42,7 @@ function build_static_part!(model::Model, system::Spin_Lattice, relax::Relaxatio
     end)
 
     # (R) reduced density matrices ρ_S ≽ 0
-    sizes_R = relax.rdm_size > 0 ? add_rdm_constraints!(mm, system, L, relax.rdm_size; relax.use_translation) : Int[]
+    sizes_R = add_rdm_constraints!(mm, system, L, relax.rdm_shape; relax.use_translation)
 
     # (K) KMS matrix and stationarity
     sizes_N, sizes_S, strings, n_stat = Int[], Int[], String[], 0
@@ -71,7 +70,8 @@ end
 function print_static_part(system::Spin_Lattice, relax::Relaxation, info::NamedTuple)
     println("  Symmetries used  : $(info.symmetries), translation = $(relax.use_translation)")
     println("  M blocks         : $(info.sizes_M)  (full basis $(info.basis_size), $(info.symmetries.time_reversal ? "real" : "complex"))")
-    isempty(info.sizes_R) || println("  RDM blocks       : $(length(info.sizes_R)) × $(first(info.sizes_R))")
+    isempty(info.sizes_R) || println("  RDM blocks       : ", join(("$(count(==(s), info.sizes_R)) × $s" for s in unique(info.sizes_R)), ", "),
+                                     "  (rdm_shape = $(rdm_shape_label(relax.rdm_shape)))")
     if info.with_kms
         println("  N blocks         : $(info.sizes_N)  ($(nameof(typeof(relax.kms))))")
         println("  Stationarity eqs : $(info.n_stat)")
