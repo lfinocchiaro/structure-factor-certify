@@ -1,0 +1,68 @@
+# Long computations: tables (CSV) and figures (PNG) go to plots/. From the repository root:
+#   julia --project=examples runs/main.jl
+# detached, with a log:
+#   nohup julia --project=examples runs/main.jl > runs/main.log 2>&1 &
+
+ENV["GKSwstype"] = "100"   # figures without a display
+
+include(joinpath(@__DIR__, "..", "examples", "chains_1d_plots.jl"))
+include(joinpath(@__DIR__, "..", "examples", "sf_sweep.jl"))
+include(joinpath(@__DIR__, "..", "examples", "two_time_plots.jl"))
+
+const RUN = (exact = true, tfim = true, sf_sweep = true, two_time = true)
+
+const LS      = (9, 11, 13)   # window sizes for the bounds vs Fejér N
+const N_LIST  = [4, 6]        # Fejér N, each computed at the L with 2N + 1 ≤ L
+const STRINGS = (true,)       # (false, true): also the bounds without strings
+
+function run_step(f, name)
+    RUN[name] || return
+    println("\n========== $name =========="); flush(stdout)
+    t = @elapsed try
+        f()
+    catch e
+        @error "Step $name failed" exception = (e, catch_backtrace())
+    end
+    @printf("========== %s done in %.1f min\n", name, t / 60); flush(stdout)
+end
+
+# Bounds on O_N = (f̂, φ̂_N) vs the model parameter: one figure per L, one gap figure per N
+function bounds_vs_N(model)
+    theo = table_theoretical(model; N_list = N_LIST)
+    for L in LS
+        Ns = filter(N -> 2N + 1 ≤ L, N_LIST)
+        isempty(Ns) && continue
+        tab = Dict(s => table_numerical(model; L, N_list = Ns, string_op = s, verbose = true) for s in STRINGS)
+        plot_bounds_vs_theory(model, theo, get(tab, false, nothing); L, strings_file = get(tab, true, nothing))
+    end
+    for N in N_LIST
+        Ls = filter(L -> 2N + 1 ≤ L, LS)
+        isempty(Ls) || plot_bound_gap(model; N, Ls, without_strings = false in STRINGS)
+    end
+end
+
+
+run_step(:exact) do        # exact structure factor, Fejér kernels and overlaps (no solver)
+    tfim_selfcheck(); 
+    for model in (:TFIM, )
+        figure_panels(model; fejer = false)
+        figure_panels(model; N = 8)
+        figure_overlap(model)
+    end
+end
+
+run_step(() -> bounds_vs_N(:TFIM), :tfim)
+
+run_step(:sf_sweep) do     # (f ⋆ φ_N)(p) vs p, TFIM
+    for g in (0.5, 1.0, 1.5)
+        file = sf_sweep_table(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, g)); N_list = [4, 5, 6],
+                              Ld_list = [(7, 3), (11, 2), (13, 2)], string_op_list = STRINGS)
+        plot_sf_sweep(file)
+    end
+end
+
+run_step(:two_time) do     # ⟨Z₀(0) Zₓ(t_f)⟩ vs t_f, TFIM g = 0.5, with strings
+    file = two_time_table(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.5)); x_list = [0, 1, 2], t_f_list = 0:0.25:3,
+                          levels = [(5, 2, 1, 2), (7, 2, 1, 2), (9, 2, 1, 2), (5, 2, 2, 2), (7, 2, 2, 2)])
+    print_equal_time(file); plot_two_time(file); plot_two_time_widths(file)
+end
