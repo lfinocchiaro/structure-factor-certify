@@ -30,6 +30,9 @@ JuliaLocalPreferences.toml
 # Jupyter checkpoints
 .ipynb_checkpoints/
 
+# .vscode
+.vscode/
+
 # Generated tables and figures: ignored by default, except the reference tables and figures listed below
 plots/*.csv
 plots/*.png
