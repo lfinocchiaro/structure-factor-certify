@@ -97,7 +97,7 @@ end
 Certified interval [α_min, α_max] ∋ ⟨f̂, φ̂⟩ from the relaxation `relax` (needs L ≥ 2N+1), solved with `optimizer`.
 """
 function compute_bounds(prob::StructureFactor_Problem{<:Spin_Lattice_1D}, relax::Relaxation; optimizer, verbose::Bool = true)
-    verbose && println("── Structure factor, $(prob.system.interaction), N=$(prob.tf.N), L=$(relax.L), d=$(relax.d) ──")
+    verbose && println("── Structure factor, $(prob.system.interaction), N=$(prob.tf.N), L=$(relax.L), $(basis_label(relax.basis)) ──")
     observable = build_structure_factor_observable(prob.tf, relax.L)
     return observable_bounds(prob.system, observable, relax; optimizer, verbose)
 end

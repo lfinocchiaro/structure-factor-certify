@@ -3,7 +3,7 @@
 #
 # Time is rescaled to t ∈ [0, 1], σ(t) = e^{iH t_f t} σ e^{-iH t_f t}, and the relaxation has three functionals (see
 # words.jl and time_moment_map.jl): ρ = b̃₀ on σ̃(0), ω̃ on (t̃, σ̃, σ̃(0)) and b̃₁ on (σ̃(1), σ̃(0)). With P
-# running over the Pauli strings of degree ≤ d_time on the inner sites of the window (where 𝒟 is exact),
+# running over the Pauli strings of the time basis on the inner sites of the window (where 𝒟 is exact),
 # and Q over those on the whole window:
 #   (C1) Γ[ω̃] = (ω̃(uᵢ†uⱼ)) ≽ 0, uᵢ ∈ {t̃ʳ P(σ̃)} ∪ {t̃ʳ Q(σ̃(0)), Q ≠ I}, r ≤ kt,
 #        Γ[b̃₁] = (b̃₁(vᵢ†vⱼ)) ≽ 0, vᵢ ∈ {P(σ̃(1))} ∪ {Q(σ̃(0)), Q ≠ I};
@@ -19,25 +19,40 @@
 
 """
     TimeRelaxation(; static, kt = 1, d_time = 2, t_localizing = true, time_reversal = false)
+    TimeRelaxation(; static, kt = 1, time_basis, t_localizing = true, time_reversal = false)
 
 Level of the relaxation of two-time ground-state problems (see the header of `time_relaxation.jl`):
-- `static::Relaxation`: the static relaxation of ρ (window `L`, `d`, basis type, KMS, RDMs, strings,
+- `static::Relaxation`: the static relaxation of ρ (window `L`, moment basis, KMS, RDMs, strings,
   translation invariance, parity). Its `use_time_reversal` is ignored, see `time_reversal`.
 - `kt`: highest power of t̃ in the basis of Γ[ω̃].
-- `d_time`: degree of the Pauli strings of the time bases, for every family, with the basis type of `static`
-  (`"full"` or `"contiguous"`). The strings of σ̃ and σ̃(1) lie on the inner sites of the window, where the
-  time derivative is exact; those of σ̃(0) on the whole window.
+- `time_basis`: the Pauli strings of the time bases, for every family, as a `MomentBasis` (e.g. `Contiguous(2)`
+  or `[Full(2), Contiguous(3)]`, see `BasisSpec`). The strings of σ̃ and σ̃(1) lie on the inner sites of the
+  window, where the time derivative is exact; those of σ̃(0) on the whole window.
+- `d_time`, in place of `time_basis`: the families of the static basis with degree `d_time`,
+  `with_degree(static.basis, d_time)` (e.g. `Contiguous(d_time)` for a `Contiguous(d)` static basis). This is
+  the default, with `d_time = 2`.
 - `t_localizing`: impose the time-localizing matrix (C3).
 - `time_reversal`: reduce ρ by time reversal (real static moment matrices). This assumes that the ground
   state is invariant under time reversal (e.g. unique, with a real Hamiltonian): unlike for the static
   problems, the symmetrisation argument does not extend to ω̃ and b̃₁. Off by default.
 """
-Base.@kwdef struct TimeRelaxation
+struct TimeRelaxation
     static::Relaxation
-    kt::Int = 1
-    d_time::Int = 2
-    t_localizing::Bool = true
-    time_reversal::Bool = false
+    kt::Int
+    time_basis::MomentBasis
+    t_localizing::Bool
+    time_reversal::Bool
+end
+
+function TimeRelaxation(; static::Relaxation, kt = 1, d_time = nothing, time_basis = nothing, t_localizing = true,
+                        time_reversal = false)
+    if time_basis === nothing
+        time_basis = with_degree(static.basis, something(d_time, 2))
+    else
+        d_time === nothing || error("TimeRelaxation: give d_time or time_basis, not both")
+        time_basis = moment_basis(time_basis, nothing)   # checks it is a non-empty MomentBasis
+    end
+    return TimeRelaxation(static, kt, time_basis, t_localizing, time_reversal)
 end
 
 # t̃ᵏ w
@@ -53,9 +68,8 @@ Bases (vectors of `TimeWord`s) of Γ[ω̃], Γ[b̃₁] and of the time-localizin
 function time_bases(system::Spin_Lattice, trelax::TimeRelaxation)
     relax = trelax.static
     trelax.kt ≥ 0 || error("kt must be ≥ 0")
-    trelax.d_time ≥ 1 || error("d_time must be ≥ 1")
-    run = build_monomial_basis(system, relax.L, trelax.d_time; edge = false, basis = relax.basis)        # identity first
-    frozen = build_monomial_basis(system, relax.L, trelax.d_time; edge = true, basis = relax.basis)[2:end]
+    run = build_monomial_basis(system, relax.L, trelax.time_basis; edge = false)        # identity first
+    frozen = build_monomial_basis(system, relax.L, trelax.time_basis; edge = true)[2:end]
     omega(rmax) = [[TimeWord(RUN, P; tpow = r) for r in 0:rmax for P in run];
                    [TimeWord(FROZEN, Q; tpow = r) for r in 0:rmax for Q in frozen]]
     b1 = [[TimeWord(FINAL, P) for P in run]; [TimeWord(FROZEN, Q) for Q in frozen]]
@@ -200,7 +214,7 @@ function build_time_relaxation!(model::Model, system::Spin_Lattice, trelax::Time
     n_variables = num_variables(model)
     re, im_ = expectation(tm, objective)
     num_variables(model) == n_variables ||
-        error("The objective contains words that do not appear in the relaxation (increase d_time, kt or L)")
+        error("The objective contains words that do not appear in the relaxation (enlarge the time basis, kt or L)")
 
     info = (; static = static_info, basis_omega = length(omega), basis_b1 = length(b1), basis_loc = length(localizing),
             sizes_omega, sizes_b1, sizes_loc, ftc, n_static_moments = length(mm.moments),
@@ -213,7 +227,7 @@ end
 function print_time_relaxation(system::Spin_Lattice, trelax::TimeRelaxation, t_f::Real, info::NamedTuple)
     println("  Static part (ρ), time reversal = $(trelax.time_reversal):")
     print_static_part(system, trelax.static, info.static)
-    println("  Time part, t_f = $t_f, kt = $(trelax.kt), d_time = $(trelax.d_time) ($(trelax.static.basis)):")
+    println("  Time part, t_f = $t_f, kt = $(trelax.kt), time basis $(basis_label(trelax.time_basis)):")
     println("  Γ[ω̃] blocks      : $(info.sizes_omega)  (basis $(info.basis_omega), complex)")
     println("  Γ[b̃₁] blocks     : $(info.sizes_b1)  (basis $(info.basis_b1), complex)")
     isempty(info.sizes_loc) || println("  (C3) blocks      : $(info.sizes_loc)  (basis $(info.basis_loc))")

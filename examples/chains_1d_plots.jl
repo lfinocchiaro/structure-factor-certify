@@ -229,11 +229,18 @@ end
 
 """Certified bounds on (f̂, φ̂_N) for several N and θ, stored in plots/table_numerical_<model>_L<L>_<date>.csv,
 or plots/table_numerical_strings_<model>_L<L>_<date>.csv with `string_op = true` (string operator on the
-central bond, see `Relaxation`). Columns: θ, lo_N1, hi_N1, lo_N2, hi_N2, ..."""
+central bond, see `Relaxation`). Columns: θ, lo_N1, hi_N1, lo_N2, hi_N2, ...
+`basis` is the moment basis (see `BasisSpec`), e.g. `Full(3)` or `[Full(2), Contiguous(3)]`. A basis other than
+the default `Full(2)` adds its tag to the file name: table_numerical_<model>_L<L>_<tag>_<date>.csv, with tag
+`basis_tag(basis)` (e.g. F2+C3). `latest_table("table_numerical_TFIM_L7_")` also matches these tables: pass the
+path, or the prefix with the tag, to select one basis."""
 function table_numerical(model = :TFIM; N_list = [1,2,3], θ_list = MODELS[model].range, p0 = MODELS[model].p0,
-                         L = 7, string_op = false, verbose = false, optimizer = OPTIMIZER)
+                         L = 7, basis = Full(2), string_op = false, verbose = false, optimizer = OPTIMIZER)
     @assert L ≥ 2maximum(N_list) + 1 "table_numerical: L must be at least 2N+1 for the largest N in N_list"
-    filename = output_path("table_numerical_$(string_op ? "strings_" : "")$(model)_L$(L)_$(timestamp()).csv")
+    tag = basis_tag(basis) == "F2" ? "" : "_$(basis_tag(basis))"
+    filename = output_path("table_numerical_$(string_op ? "strings_" : "")$(model)_L$(L)$(tag)_$(timestamp()).csv")
+    relax = Relaxation(; L, basis, use_translation = true, string_op)
+    verbose && println("Moment basis $(basis_label(basis)): $(basis_size(lattice(model, first(θ_list)), L, basis)) monomials")
 
     data = zeros(Float64, length(θ_list), length(N_list), 2)
     for (j, θ) in enumerate(θ_list)
@@ -241,9 +248,7 @@ function table_numerical(model = :TFIM; N_list = [1,2,3], θ_list = MODELS[model
         for (i, N) in enumerate(N_list)
             verbose && print("Computing bounds for θ=$(θ), N=$(N), L=$(L)$(string_op ? ", strings" : "")...")
             tf = tf_fejer(N, p0)
-            (lo, hi), _ = compute_bounds(StructureFactor_Problem(system, tf),
-                                    Relaxation(L = L, d = 2, use_translation = true, string_op = string_op);
-                                    optimizer, verbose = false)
+            (lo, hi), _ = compute_bounds(StructureFactor_Problem(system, tf), relax; optimizer, verbose = false)
             data[j, i, 1] = lo
             data[j, i, 2] = hi
             verbose && println("done: [$(lo), $(hi)]")
@@ -482,6 +487,7 @@ end
 # table_theoretical(:TFIM);  table_numerical(:TFIM; verbose = true);  plot_bounds_vs_theory(:TFIM)
 # table_theoretical(:XY);    table_numerical(:XY;   verbose = true);  plot_bounds_vs_theory(:XY)
 # plot_bounds_vs_theory(:TFIM, joinpath(PLOTS_DIR, "table_theoretical_0810_17h37.csv"))   # specific theoretical, latest numerical
+# table_numerical(:TFIM; basis = [Full(2), Contiguous(3)], verbose = true)   # larger moment basis: table_numerical_TFIM_L7_F2+C3_<date>.csv
 # table_numerical(:TFIM; string_op = true, verbose = true);  plot_bounds_vs_theory(:TFIM; strings_file = :latest)   # with vs without strings
 # table_numerical(:XY;   string_op = true, verbose = true);  plot_bounds_vs_theory(:XY;   strings_file = :latest)
 # figure_correlator_vs_g()                                                # last level (7, 2, 0, true) uses strings

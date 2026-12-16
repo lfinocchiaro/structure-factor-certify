@@ -90,20 +90,62 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
 
     @testset "Contiguous basis" begin
         L = 5
-        full       = SFC.build_monomial_basis(system, L, 2; basis = "full")
-        contiguous = SFC.build_monomial_basis(system, L, 2; basis = "contiguous")
+        full       = SFC.build_monomial_basis(system, L, Full(2))
+        contiguous = SFC.build_monomial_basis(system, L, Contiguous(2))
         @test length(full) == 1 + 5*3 + 10*9         # identity, 1-site, all pairs
         @test length(contiguous) == 1 + 5*3 + 4*9    # identity, 1-site, nearest-neighbour pairs
-        @test length(SFC.build_monomial_basis(system, L, 2; edge = false, basis = "contiguous")) == 1 + 3*3 + 2*9
+        @test length(SFC.build_monomial_basis(system, L, Contiguous(2); edge = false)) == 1 + 3*3 + 2*9
         # supports fit in d consecutive sites
-        for d in 1:3, P in SFC.build_monomial_basis(system, L, d; basis = "contiguous")
+        for d in 1:3, P in SFC.build_monomial_basis(system, L, Contiguous(d))
             occupied = findall(!=(0), P.term)
             @test isempty(occupied) || last(occupied) - first(occupied) < d
         end
-        # with d = L, "contiguous" and "full" coincide
-        @test Set(unique_id.(SFC.build_monomial_basis(system, L, L; basis = "contiguous"))) ==
-              Set(unique_id.(SFC.build_monomial_basis(system, L, L; basis = "full")))
-        @test_throws ErrorException SFC.build_monomial_basis(system, L, 2; basis = "unknown")
+        # with d = L, Contiguous and Full coincide
+        @test Set(unique_id.(SFC.build_monomial_basis(system, L, Contiguous(L)))) ==
+              Set(unique_id.(SFC.build_monomial_basis(system, L, Full(L))))
+    end
+
+    @testset "Moment basis specifications" begin
+        # keywords: the degree d with a basis name, or the specs
+        @test Relaxation(L = 7, d = 3).basis == Full(3)
+        @test Relaxation(L = 7, d = 3, basis = "contiguous").basis == Contiguous(3)
+        @test Relaxation(L = 7).basis == Full(2)
+        @test Relaxation(L = 7, basis = [Full(2), Contiguous(3)]).basis == [Full(2), Contiguous(3)]
+        @test_throws ErrorException Relaxation(L = 7, d = 2, basis = Full(2))         # degree given twice
+        @test_throws ErrorException Relaxation(L = 7, basis = "contiguous")           # no degree
+        @test_throws ErrorException Relaxation(L = 7, d = 2, basis = "unknown")
+        @test_throws ErrorException Relaxation(L = 7, basis = BasisSpec[])
+        @test_throws ErrorException Relaxation(L = 7, basis = 2)
+        @test_throws ErrorException Full(0)
+        # sizes on a chain with L = 7 (basis_size counts without building)
+        L = 7
+        for (basis, size) in ((Full(2), 211), (Full(3), 1156), (Contiguous(2), 76), (Contiguous(3), 256),
+                              ([Full(2), Contiguous(3)], 211 + 5*27))
+            monomials = SFC.build_monomial_basis(system, L, basis)
+            @test length(monomials) == basis_size(system, L, basis) == size
+            @test allunique(unique_id.(monomials))
+        end
+        @test basis_size(system, L, [Full(2), Contiguous(3)]; edge = false) ==
+              length(SFC.build_monomial_basis(system, L, [Full(2), Contiguous(3)]; edge = false))
+        # a union is the union of the supports, each used once; one spec in a vector is the spec itself
+        uids(basis) = unique_id.(SFC.build_monomial_basis(system, L, basis))   # in the order of the basis
+        @test uids([Full(2)]) == uids(Full(2))
+        @test uids([Full(2), Contiguous(2)]) == uids(Full(2))
+        @test Set(uids([Contiguous(3), Full(2)])) == Set(uids([Full(2), Contiguous(3)]))
+        # 2D: the connected sets are not sorted, and are still recognised in the full basis
+        system_2d = Square_Lattice_2D(2, TFIM_2D_Interaction(1.0, g))
+        @test basis_size(system_2d, 3, [Full(3), Contiguous(3)]) == basis_size(system_2d, 3, Full(3)) == 2620
+        @test basis_size(system_2d, 3, [Contiguous(3), Full(2)]) == 1 + 9*3 + 36*9 + 22*27
+        # labels, and the default time basis
+        @test basis_label([Full(2), Contiguous(3)]) == "full d=2 + contiguous d=3"
+        @test basis_tag([Full(2), Contiguous(3)]) == "F2+C3" && basis_tag(Contiguous(3)) == "C3"
+        @test SFC.with_degree([Full(2), Contiguous(3)], 4) == [Full(4), Contiguous(4)]
+        @test SFC.with_degree([Full(3), Full(2)], 2) == Full(2)
+        static = Relaxation(L = 5, d = 3, basis = "contiguous")
+        @test TimeRelaxation(; static).time_basis == Contiguous(2)
+        @test TimeRelaxation(; static, d_time = 3).time_basis == Contiguous(3)
+        @test TimeRelaxation(; static, time_basis = [Full(2), Contiguous(3)]).time_basis == [Full(2), Contiguous(3)]
+        @test_throws ErrorException TimeRelaxation(; static, d_time = 2, time_basis = Full(2))
     end
 
     @testset "Translation invariance: fewer variables, tighter or equal bounds" begin
@@ -123,6 +165,16 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
         (lo_f, hi_f), _ = bounds(Relaxation(L = 4, d = 4, basis = "full"))
         @test lo_c ≈ lo_f atol = 1e-5
         @test hi_c ≈ hi_f atol = 1e-5
+    end
+
+    # A union contains each of its bases: its bounds are at least as tight as theirs
+    @testset "Union of bases: tighter or equal, valid" begin
+        (lo_f, hi_f), _ = bounds(Relaxation(L = 5, basis = Full(2), use_translation = true))
+        (lo_c, hi_c), _ = bounds(Relaxation(L = 5, basis = Contiguous(3), use_translation = true))
+        (lo, hi), _     = bounds(Relaxation(L = 5, basis = [Full(2), Contiguous(3)], use_translation = true))
+        @test lo ≥ max(lo_f, lo_c) - 1e-6
+        @test hi ≤ min(hi_f, hi_c) + 1e-6
+        @test lo ≤ exact ≤ hi
     end
 
     @testset "Translation invariance + contiguous basis, both KMS conditions" begin
@@ -265,14 +317,14 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
         @test bond_offsets(J1J2_2D_Interaction(1.0, 0.0)) == nn          # zero couplings are not bonds
         @test bond_offsets(J1J2_2D_Interaction(0.0, 1.0)) == diag
         @test bond_offsets(J1J2_2D_Interaction(1.0, 0.5)) == sort([nn; diag])
-        basis_size(int, L, d; edge = true) =
-            length(SFC.build_monomial_basis(Square_Lattice_2D(2, int), L, d; edge, basis = "contiguous"))
+        contiguous_size(int, L, d; edge = true) =
+            length(SFC.build_monomial_basis(Square_Lattice_2D(2, int), L, Contiguous(d); edge))
         # 3×3 window, d = 2: identity, 9 sites, 12 nearest-neighbour and 8 diagonal pairs
-        @test basis_size(Heisenberg_2D_Interaction(1.0), 3, 2) == 1 + 9*3 + 12*9
-        @test basis_size(J1J2_2D_Interaction(1.0, 0.5), 3, 2) == 1 + 9*3 + 20*9
-        @test basis_size(J1J2_2D_Interaction(0.0, 1.0), 3, 2) == 1 + 9*3 + 8*9
+        @test contiguous_size(Heisenberg_2D_Interaction(1.0), 3, 2) == 1 + 9*3 + 12*9
+        @test contiguous_size(J1J2_2D_Interaction(1.0, 0.5), 3, 2) == 1 + 9*3 + 20*9
+        @test contiguous_size(J1J2_2D_Interaction(0.0, 1.0), 3, 2) == 1 + 9*3 + 8*9
         # 4×4 window, inner 2×2 square: every pair is a nearest or diagonal neighbour, as in the full basis
-        @test basis_size(J1J2_2D_Interaction(1.0, 0.5), 4, 2; edge = false) == 1 + 4*3 + 6*9
+        @test contiguous_size(J1J2_2D_Interaction(1.0, 0.5), 4, 2; edge = false) == 1 + 4*3 + 6*9
         # connected sets of size 3 on the 3×3 window: 22 for the 4-neighbourhood (straight and bent trominoes)
         @test length(filter(s -> length(s) == 3, SFC.connected_sets(3, 3, collect(1:9)))) == 22
         @test_throws ErrorException SFC.connected_sets(3, 2, collect(1:9); offsets = [(1, 0)])

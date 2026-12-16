@@ -65,7 +65,8 @@ function compute_bounds(prob::TwoTimeCorrelator_Problem, trelax::TimeRelaxation;
     relax = trelax.static
     letter(a) = "XYZ"[a]
     verbose && println("── Two-time correlator ⟨$(letter(prob.a))₀(0) $(letter(prob.b))ₓ(t_f)⟩, x = $(prob.x), t_f = $(prob.t_f), ",
-                       "$(prob.system.interaction), L=$(relax.L), d=$(relax.d), kt=$(trelax.kt), d_time=$(trelax.d_time) ──")
+                       "$(prob.system.interaction), L=$(relax.L), $(basis_label(relax.basis)), kt=$(trelax.kt), ",
+                       "time basis $(basis_label(trelax.time_basis)) ──")
     model = Model(optimizer)
     verbose || set_silent(model)
     (re, im_), _, _ = build_time_relaxation!(model, prob.system, trelax, prob.t_f, two_time_objective(prob, relax.L); verbose)
@@ -92,7 +93,8 @@ function compute_time_sweep(prob::TwoTimeCorrelator_Problem, trelax::TimeRelaxat
     relax = trelax.static
     letter(a) = "XYZ"[a]
     verbose && println("── Two-time correlator ⟨$(letter(prob.a))₀(0) $(letter(prob.b))ₓ(t_f)⟩, x = $(prob.x), $(length(t_f_list)) times, ",
-                       "$(prob.system.interaction), L=$(relax.L), d=$(relax.d), kt=$(trelax.kt), d_time=$(trelax.d_time) ──")
+                       "$(prob.system.interaction), L=$(relax.L), $(basis_label(relax.basis)), kt=$(trelax.kt), ",
+                       "time basis $(basis_label(trelax.time_basis)) ──")
     model = Model(optimizer)
     set_silent(model)
     (re, im_), _, info = build_time_relaxation!(model, prob.system, trelax, first(t_f_list), two_time_objective(prob, relax.L); verbose)

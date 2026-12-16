@@ -59,19 +59,106 @@ function stationarity_polynomials(::AnticommutatorKMS, H::PauliPolynomial, inner
 end
 
 
+## Moment basis
+
+"""
+    BasisSpec
+
+One family of monomials of the moment basis (see `Relaxation`): every non-identity Pauli string on each support
+of the family, a support being a set of sites of the window.
+- `Full(d)`: every set of at most `d` sites, i.e. all Pauli strings of degree ≤ `d`,
+- `Contiguous(d)`: every subset of `d` consecutive sites (1D), or every connected set of at most `d` sites of the
+  interaction graph (2D: two sites are adjacent if a term of the Hamiltonian acts on both, see `bond_offsets`;
+  nearest neighbours for the TFIM and Heisenberg models, nearest and diagonal neighbours for the J₁-J₂ model).
+A vector of them is the union of their families: `[Full(2), Contiguous(3)]` contains all the strings of degree
+≤ 2 and those on three consecutive sites. A support given by several families is used once.
+"""
+abstract type BasisSpec end
+
+"`Full(d)`: all Pauli strings of degree ≤ `d` in the window (see `BasisSpec`)."
+struct Full <: BasisSpec
+    d::Int
+    Full(d::Integer) = d ≥ 1 ? new(d) : error("Full(d) needs d ≥ 1, got d = $d")
+end
+
+"`Contiguous(d)`: all Pauli strings within `d` consecutive sites (1D), or on a connected set of ≤ `d` sites (2D), see `BasisSpec`."
+struct Contiguous <: BasisSpec
+    d::Int
+    Contiguous(d::Integer) = d ≥ 1 ? new(d) : error("Contiguous(d) needs d ≥ 1, got d = $d")
+end
+
+"A moment basis: one `BasisSpec`, or a non-empty vector of them (the union of their families)."
+const MomentBasis = Union{BasisSpec,AbstractVector{<:BasisSpec}}
+
+"""
+    moment_basis(basis, d) -> MomentBasis
+
+The moment basis of `Relaxation(; d, basis)`: `Full(d)` or `Contiguous(d)` for the names `"full"` and
+`"contiguous"`, and `basis` itself for a `MomentBasis` (then without `d`, which the specs already contain).
+"""
+function moment_basis(name::AbstractString, d)
+    d === nothing && error("basis = \"$name\" needs the degree d, e.g. Relaxation(; L, d = 2, basis = \"$name\")")
+    name == "full" && return Full(d)
+    name == "contiguous" && return Contiguous(d)
+    error("Unknown basis \"$name\": use \"full\", \"contiguous\", or specs such as Full(2) or [Full(2), Contiguous(3)]")
+end
+function moment_basis(basis::MomentBasis, d)
+    d === nothing || error("basis = $(repr(basis)) already gives the degrees: remove d = $d")
+    basis isa AbstractVector && isempty(basis) && error("Empty moment basis: use e.g. basis = Full(2)")
+    return basis
+end
+moment_basis(basis, d) = error("Invalid basis = $(repr(basis)): use \"full\", \"contiguous\", a BasisSpec such as Full(2), or a vector of them")
+
+"""
+    basis_label(basis) -> String
+
+Readable label of a moment basis, for printed summaries and plot titles: "full d=2", "contiguous d=3", or the
+labels of a vector joined by " + " (e.g. "full d=2 + contiguous d=3").
+"""
+basis_label(spec::Full) = "full d=$(spec.d)"
+basis_label(spec::Contiguous) = "contiguous d=$(spec.d)"
+basis_label(specs::AbstractVector{<:BasisSpec}) = join(map(basis_label, specs), " + ")
+
+"""
+    basis_tag(basis) -> String
+
+Short ASCII tag of a moment basis, for file names: "F2" for `Full(2)`, "C3" for `Contiguous(3)`, and the tags of
+a vector joined by "+" (e.g. "F2+C3").
+"""
+basis_tag(spec::Full) = "F$(spec.d)"
+basis_tag(spec::Contiguous) = "C$(spec.d)"
+basis_tag(specs::AbstractVector{<:BasisSpec}) = join(map(basis_tag, specs), "+")
+
+"""
+    with_degree(basis, d) -> MomentBasis
+
+The families of `basis` with their degree set to `d`, merged when equal: `with_degree([Full(2), Contiguous(3)], 4)`
+is `[Full(4), Contiguous(4)]`, `with_degree(Contiguous(3), 2)` is `Contiguous(2)`. Default time basis of
+`TimeRelaxation`.
+"""
+with_degree(::Full, d::Integer) = Full(d)
+with_degree(::Contiguous, d::Integer) = Contiguous(d)
+function with_degree(specs::AbstractVector{<:BasisSpec}, d::Integer)
+    merged = unique(BasisSpec[with_degree(spec, d) for spec in specs])
+    return length(merged) == 1 ? only(merged) : merged
+end
+
+
 ## Relaxation parameters
 
 """
-    Relaxation(; L, d, basis = "full", kms = CommutatorKMS(), rdm_shape = nothing, use_time_reversal = true,
+    Relaxation(; L, basis = Full(2), kms = CommutatorKMS(), rdm_shape = nothing, use_time_reversal = true,
                  use_parity = true, use_translation = false, string_op = false, string_joint = false)
+    Relaxation(; L, d, basis = "full", ...)
 
 Level of the hierarchy: lattice truncated to a window of linear size `L` (L sites for a chain, L×L for a
-square lattice), and monomial basis `basis`:
-- `"full"`: all Pauli strings of degree ≤ `d` in the window,
-- `"contiguous"`: all Pauli strings supported within `d` consecutive sites (1D), or on a connected set of at
-  most `d` sites of the interaction graph (2D: two sites are adjacent if a term of the Hamiltonian acts on both,
-  see `bond_offsets`; nearest neighbours for the TFIM and Heisenberg models, nearest and diagonal neighbours for
-  the J₁-J₂ model).
+square lattice), and moment basis `basis` (see `BasisSpec`):
+- `Full(d)`: all Pauli strings of degree ≤ `d` in the window,
+- `Contiguous(d)`: all Pauli strings supported within `d` consecutive sites (1D), or on a connected set of at
+  most `d` sites of the interaction graph (2D),
+- a vector of them, for the union of their bases, e.g. `[Full(2), Contiguous(3)]`.
+The second form, with the degree `d` and `basis = "full"` or `"contiguous"`, is the same as `basis = Full(d)` or
+`Contiguous(d)`. `basis_size(system, L, basis)` gives the size of the moment matrix without building the model.
 KMS condition `kms` (`CommutatorKMS()` or `AnticommutatorKMS()`).
 
 With `rdm_shape`, the reduced density matrices ρ_S on every placement S in the window of a shape are constrained to
@@ -93,17 +180,23 @@ S_c Pᵢ, with S_c = ∏_{j≤c} σ_j and Pᵢ in the inner basis, is constraine
 With `string_joint = true`, the operators of all cuts share one PSD block (tighter, larger) instead of one
 block per cut.
 """
-Base.@kwdef struct Relaxation
+struct Relaxation
     L::Int
-    d::Int
-    basis::String = "full"
-    kms::KMSCondition = CommutatorKMS()
-    rdm_shape::Union{Nothing,RDMShape,AbstractVector} = nothing
-    use_time_reversal::Bool = true
-    use_parity::Bool = true
-    use_translation::Bool = false
-    string_op::Union{Bool,Vector{Int}} = false
-    string_joint::Bool = false
+    basis::MomentBasis
+    kms::KMSCondition
+    rdm_shape::Union{Nothing,RDMShape,AbstractVector}
+    use_time_reversal::Bool
+    use_parity::Bool
+    use_translation::Bool
+    string_op::Union{Bool,Vector{Int}}
+    string_joint::Bool
+end
+
+function Relaxation(; L, d = nothing, basis = (d === nothing ? Full(2) : "full"), kms = CommutatorKMS(), rdm_shape = nothing,
+                    use_time_reversal = true, use_parity = true, use_translation = false, string_op = false,
+                    string_joint = false)
+    return Relaxation(L, moment_basis(basis, d), kms, rdm_shape, use_time_reversal, use_parity, use_translation,
+                      string_op, string_joint)
 end
 
 abstract type Abstract_Problem end
@@ -142,7 +235,7 @@ end
 """
     local_supports(system, L, sites, d) -> Vector{Vector{Int}}
 
-Supports of the `"contiguous"` basis among `sites`: the non-empty subsets of the segments of `d` consecutive
+Supports of the `Contiguous(d)` basis among `sites`: the non-empty subsets of the segments of `d` consecutive
 sites (1D, sorted by size then sites), or the connected sets of at most `d` sites of the interaction graph (2D,
 see `connected_sets` and `bond_offsets`).
 """
@@ -221,38 +314,48 @@ function local_supports(system::Square_Lattice_2D, L::Int, sites::Vector{Int}, d
 end
 
 """
-    monomial_supports(system, L, sites, d, basis) -> Vector{Vector{Int}}
+    monomial_supports(system, L, sites, basis::MomentBasis) -> Vector{Vector{Int}}
 
-Supports (sorted lists of sites among `sites`) of the non-identity monomials of the basis:
-all sets of ≤ `d` sites for `"full"`, `local_supports(system, L, sites, d)` for `"contiguous"`.
+Supports (lists of sites among `sites`) of the non-identity monomials of the basis: all sets of ≤ d sites for
+`Full(d)`, `local_supports(system, L, sites, d)` for `Contiguous(d)`. For a vector of specs, the supports of each
+spec in turn, a support already given by an earlier spec being skipped (supports are compared as sets: the 2D
+connected sets are not sorted).
 """
-function monomial_supports(system::Spin_Lattice, L::Int, sites::Vector{Int}, d::Int, basis::String)
-    if basis == "full"
-        return [locs for k in 1:min(d, length(sites)) for locs in combinations(sites, k)]
-    elseif basis == "contiguous"
-        return local_supports(system, L, sites, d)
-    else
-        error("Unknown basis \"$basis\": use \"full\" or \"contiguous\"")
-    end
+monomial_supports(::Spin_Lattice, ::Int, sites::Vector{Int}, spec::Full) =
+    [locs for k in 1:min(spec.d, length(sites)) for locs in combinations(sites, k)]
+monomial_supports(system::Spin_Lattice, L::Int, sites::Vector{Int}, spec::Contiguous) = local_supports(system, L, sites, spec.d)
+function monomial_supports(system::Spin_Lattice, L::Int, sites::Vector{Int}, specs::AbstractVector{<:BasisSpec})
+    isempty(specs) && error("Empty moment basis: use e.g. basis = Full(2)")
+    return unique(sort, reduce(vcat, [monomial_supports(system, L, sites, spec) for spec in specs]))
 end
 
 """
-    build_monomial_basis(system, L, d; edge = true, basis = "full") -> Vector{PauliMonomial}
+    build_monomial_basis(system, L, basis::MomentBasis; edge = true) -> Vector{PauliMonomial}
 
-Pauli strings with supports `monomial_supports(system, L, window_sites(system, L; edge), d, basis)`,
-identity first.
+Pauli strings with supports `monomial_supports(system, L, window_sites(system, L; edge), basis)`, identity first.
 """
-function build_monomial_basis(system::Spin_Lattice, L::Int, d::Int; edge::Bool = true, basis::String = "full")
+function build_monomial_basis(system::Spin_Lattice, L::Int, basis::MomentBasis; edge::Bool = true)
     system.local_algebra_dimension == 2 || error("Not implemented") # Assert qubits
     n = num_sites(system, L)
     monomials = [PauliMonomial(n, zeros(Int, n))]
-    for locs in monomial_supports(system, L, window_sites(system, L; edge), d, basis), ops in Iterators.product(fill(1:3, length(locs))...)
+    for locs in monomial_supports(system, L, window_sites(system, L; edge), basis), ops in Iterators.product(fill(1:3, length(locs))...)
         term = zeros(Int, n)
         term[locs] .= ops
         push!(monomials, PauliMonomial(n, term))
     end
     return monomials
 end
+
+"""
+    basis_size(system, L, basis::MomentBasis; edge = true) -> Int
+
+Number of monomials of `build_monomial_basis(system, L, basis; edge)`, identity included: 1 + ∑ 3^|S| over the
+supports S. The model is not built, so this is a cheap check of the size of the moment matrix (`edge = true`)
+or of the KMS matrix (`edge = false`) before solving. E.g. for a chain with L = 7: 211 for `Full(2)`, 1156 for
+`Full(3)`, 346 for `[Full(2), Contiguous(3)]`.
+"""
+basis_size(system::Spin_Lattice, L::Int, basis::MomentBasis; edge::Bool = true) =
+    1 + sum((3^length(locs) for locs in monomial_supports(system, L, window_sites(system, L; edge), basis)); init = 0)
 
 
 """
@@ -263,9 +366,8 @@ relaxation to `model`. Returns ρ(objective) as an affine expression.
 """
 function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation, objective::PauliPolynomial;
                            with_kms::Bool, verbose::Bool)
-    L, d = relax.L, relax.d
+    L = relax.L
     n = num_sites(system, L)
-    d ≥ 1 || error("d must be ≥ 1")
     objective.n == n || error("The objective is defined on $(objective.n) sites, but the relaxation window has $n sites (L=$L)")
     t0 = time()
 
@@ -277,7 +379,7 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
     mm = MomentMap(model, n, symmetries, canonical_uid)
 
     # (P)+(A) moment matrix M[i,j] = ρ(Pᵢ Pⱼ)
-    full = build_monomial_basis(system, L, d; edge = true, basis = relax.basis)
+    full = build_monomial_basis(system, L, relax.basis; edge = true)
     sizes_M = add_psd_blocks!(mm, full, (i, j) -> begin
         phase, Q = full[i] * full[j]
         from_monomial(Q, phase)
@@ -291,7 +393,7 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
     if with_kms
         ℓ = interaction_range(system.interaction)
         L ≥ 2ℓ-1 || error("L=$L too small for interaction range ℓ=$ℓ. Need L ≥ $(2ℓ-1).")
-        inner = build_monomial_basis(system, L, d; edge = false, basis = relax.basis)
+        inner = build_monomial_basis(system, L, relax.basis; edge = false)
         sizes_N = add_psd_blocks!(mm, inner, kms_entry_function(relax.kms, H, from_monomial.(inner)))
         for A in stationarity_polynomials(relax.kms, H, inner), e in expectation(mm, A)
             is_zero_expr(e) && continue
@@ -306,13 +408,13 @@ function build_relaxation!(model::Model, system::Spin_Lattice, relax::Relaxation
 
     n_moments = length(mm.moments)
     obj, obj_im = expectation(mm, objective)
-    length(mm.moments) == n_moments || error("The objective contains Pauli strings that do not appear in the relaxation (increase d or L)")
+    length(mm.moments) == n_moments || error("The objective contains Pauli strings that do not appear in the relaxation (enlarge the basis or L)")
     is_zero_expr(obj_im) || @warn "Objective has a non-zero imaginary part; using its real part"
 
     if verbose
         println("  Symmetries used  : $symmetries, translation = $(relax.use_translation)")
         println("  Moment variables : $(length(mm.moments))")
-        println("  M blocks         : $sizes_M  (full basis $(length(full)), $(symmetries.time_reversal ? "real" : "complex"))")
+        println("  M blocks         : $sizes_M  (basis $(length(full)), $(symmetries.time_reversal ? "real" : "complex"))")
         isempty(sizes_R) || println("  RDM blocks       : ", join(("$(count(==(s), sizes_R)) × $s" for s in unique(sizes_R)), ", "),
                                     "  (rdm_shape = $(rdm_shape_label(relax.rdm_shape)))")
         if with_kms

@@ -15,7 +15,7 @@ end
 Minimise and maximise ρ(observable) over the relaxation `relax` (with KMS), solved with `optimizer`.
 """
 function compute_bounds(prob::GS_Observable_Problem{<:Spin_Lattice}, relax::Relaxation; optimizer, verbose::Bool = true)
-    verbose && println("── Ground state observable, $(prob.system.interaction), L=$(relax.L), d=$(relax.d) ──")
+    verbose && println("── Ground state observable, $(prob.system.interaction), L=$(relax.L), $(basis_label(relax.basis)) ──")
     return observable_bounds(prob.system, prob.observable, relax; optimizer, verbose)
 end
 

@@ -14,7 +14,7 @@ This repository follows a standard Julia package structure:
   - `interactions.jl` — interactions, lattices, Hamiltonians. Chains: TFIM, XY, Heisenberg; square lattice: TFIM, Heisenberg, J₁-J₂ Heisenberg. A square-lattice model is defined by the terms attached to one site (`site_terms`), from which follow its Hamiltonian on a window, its energy per site (`energy_density`) and its interaction graph (`bond_offsets`), whose connected sets give the `"contiguous"` basis
   - `symmetries.jl` — detection of time reversal and global Z₂ symmetries
   - `moment_map.jl` — moment variables ρ(Q), created lazily, and symmetry-blocked PSD constraints
-  - `relaxation.jl` — `Relaxation` parameters, KMS conditions, construction of the SDP
+  - `relaxation.jl` — `Relaxation` parameters, KMS conditions, construction of the SDP. The moment basis is `basis = Full(d)` (all Pauli strings of degree ≤ d), `Contiguous(d)` (strings within d consecutive sites, or on connected sets of ≤ d sites in 2D), or a union such as `[Full(2), Contiguous(3)]`; `Relaxation(; L, d, basis = "full")` is the same as `basis = Full(d)`, and `basis_size(system, L, basis)` gives the size of the moment matrix before solving
   - `string_operators.jl` — string operators of arXiv:2606.06584 (`Relaxation(...; string_op = true)`), which exclude domain walls in 1D symmetry-broken phases
   - `reduced_density_matrix.jl` — PSD reduced density matrices on the placements of shapes of sites (`Relaxation(...; rdm_shape)`): k-site segments or k×k squares (`k`), rectangles (`(w, h)`), named shapes of `RDM_SHAPES` (`:plus`), and combinations (`[2, :plus]`)
   - `problems/` — `GS_Energy_Problem`, `GS_Observable_Problem`, `StructureFactor_Problem`
@@ -32,7 +32,7 @@ using Dualization, Mosek, MosekTools
 
 system = Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.5))
 prob   = StructureFactor_Problem(system, tf_single_correlator(1))   # bounds on ⟨Z₀Z₁⟩
-relax  = Relaxation(L = 5, d = 2, kms = CommutatorKMS())            # or AnticommutatorKMS()
+relax  = Relaxation(L = 5, basis = Full(2), kms = CommutatorKMS())  # or AnticommutatorKMS(); basis = [Full(2), Contiguous(3)], ...
 
 (lo, hi), model = compute_bounds(prob, relax; optimizer = Dualization.dual_optimizer(Mosek.Optimizer))
 ```

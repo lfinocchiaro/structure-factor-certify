@@ -25,6 +25,7 @@ export MomentMap
 
 # Relaxation
 export Relaxation, KMSCondition, CommutatorKMS, AnticommutatorKMS
+export BasisSpec, Full, Contiguous, MomentBasis, basis_size, basis_label, basis_tag
 export RDMShape, RDM_SHAPES, rdm_shape_label
 export Abstract_Problem, compute_bounds
 

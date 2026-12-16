@@ -22,9 +22,8 @@ and it is a symmetry of all of them.
 """
 function build_static_part!(model::Model, system::Spin_Lattice, relax::Relaxation, sym_polys::Vector{PauliPolynomial};
                             with_kms::Bool, use_time_reversal::Bool = relax.use_time_reversal)
-    L, d = relax.L, relax.d
+    L = relax.L
     n = num_sites(system, L)
-    d ≥ 1 || error("d must be ≥ 1")
     all(p -> p.n == n, sym_polys) || error("The polynomials for the symmetries must be on the $n sites of the window (L=$L)")
 
     H = get_hamiltonian(system.interaction, n)
@@ -35,7 +34,7 @@ function build_static_part!(model::Model, system::Spin_Lattice, relax::Relaxatio
     mm = MomentMap(model, n, symmetries, canonical_uid)
 
     # (P)+(A) moment matrix M[i,j] = ρ(Pᵢ Pⱼ)
-    full = build_monomial_basis(system, L, d; edge = true, basis = relax.basis)
+    full = build_monomial_basis(system, L, relax.basis; edge = true)
     sizes_M = add_psd_blocks!(mm, full, (i, j) -> begin
         phase, Q = full[i] * full[j]
         from_monomial(Q, phase)
@@ -49,7 +48,7 @@ function build_static_part!(model::Model, system::Spin_Lattice, relax::Relaxatio
     if with_kms
         ℓ = interaction_range(system.interaction)
         L ≥ 2ℓ-1 || error("L=$L too small for interaction range ℓ=$ℓ. Need L ≥ $(2ℓ-1).")
-        inner = build_monomial_basis(system, L, d; edge = false, basis = relax.basis)
+        inner = build_monomial_basis(system, L, relax.basis; edge = false)
         sizes_N = add_psd_blocks!(mm, inner, kms_entry_function(relax.kms, H, from_monomial.(inner)))
         for A in stationarity_polynomials(relax.kms, H, inner), e in expectation(mm, A)
             is_zero_expr(e) && continue
@@ -69,7 +68,7 @@ end
 "Print the summary `info` of `build_static_part!`, as `build_relaxation!` does with `verbose`."
 function print_static_part(system::Spin_Lattice, relax::Relaxation, info::NamedTuple)
     println("  Symmetries used  : $(info.symmetries), translation = $(relax.use_translation)")
-    println("  M blocks         : $(info.sizes_M)  (full basis $(info.basis_size), $(info.symmetries.time_reversal ? "real" : "complex"))")
+    println("  M blocks         : $(info.sizes_M)  (basis $(info.basis_size),$(info.symmetries.time_reversal ? "real" : "complex"))")
     isempty(info.sizes_R) || println("  RDM blocks       : ", join(("$(count(==(s), info.sizes_R)) × $s" for s in unique(info.sizes_R)), ", "),
                                      "  (rdm_shape = $(rdm_shape_label(relax.rdm_shape)))")
     if info.with_kms
