@@ -8,8 +8,9 @@ ENV["GKSwstype"] = "100"   # figures without a display
 include(joinpath(@__DIR__, "..", "examples", "chains_1d_plots.jl"))
 include(joinpath(@__DIR__, "..", "examples", "sf_sweep.jl"))
 include(joinpath(@__DIR__, "..", "examples", "two_time_plots.jl"))
+include(joinpath(@__DIR__, "..", "examples", "square_lattice_plots.jl"))
 
-const RUN = (exact = true, tfim = true, sf_sweep = true, two_time = true)
+const RUN = (exact = false, square = true, tfim = false, sf_sweep = false, two_time = false)
 
 const LS      = (9, 11, 13)   # window sizes for the bounds vs Fejér N
 const N_LIST  = [4, 6]        # Fejér N, each computed at the L with 2N + 1 ≤ L
@@ -49,6 +50,12 @@ run_step(:exact) do        # exact structure factor, Fejér kernels and overlaps
         figure_panels(model; N = 8)
         figure_overlap(model)
     end
+end
+
+run_step(:square) do       # square lattice: bounds at several levels, and ⟨X⟩ of the TFIM vs g
+    levels = [(3, "contiguous"), (4, "contiguous"), (5, "contiguous")]   # (L, basis), d = 2
+    plot_square_levels(square_levels_table(; levels, rdm_shape = [2, :plus]))
+    plot_square_tfim_X(square_tfim_X_table(; levels, rdm_shape = [2, :plus], g_list = 2.0:0.1:4.0))
 end
 
 run_step(() -> bounds_vs_N(:TFIM), :tfim)

@@ -36,14 +36,12 @@ JuliaLocalPreferences.toml
 # Generated tables and figures: ignored by default, except the reference tables and figures listed below
 plots/*.csv
 plots/*.png
-# structure-factor sweep, TFIM g = 0.9, with and without strings
-!plots/sf_sweep_TFIM_0.9_0112_18h55.csv
-# certified bounds (TFIM, L = 11, N = 3, 5) and the matching exact overlaps
-!plots/table_numerical_TFIM_L11_0212_10h03.csv
-!plots/table_theoretical_TFIM_0212_09h57.csv
-!plots/table_numerical_strings_TFIM_L7_1512_14h36.csv
-# square lattice (notebooks/square_lattice_tests.ipynb): TFIM sweep of <X> for g = 2..4 (L = 3, 4, 5 contiguous,
-# no RDM) and its figure; bounds at the levels L = 3, 4, 5 contiguous, no RDM
-!plots/table_square_TFIM_X_0712_14h58.csv
-!plots/square_tfim_X_sweep_0712_15h09.png
-!plots/square_lattice_levels_0712_15h09.png
+# first long computation on the cluster (runs/main.jl, log in runs/main.log), 16/12 to 18/12, TFIM with strings:
+# exact panels and overlaps; bounds vs exact for L = 9, 11, 13 and N = 4, 6, with the gap figures;
+# structure-factor sweeps for g = 0.5, 1.0, 1.5; two-time correlator <Z_0(0) Z_x(t_f)> for g = 0.5
+!plots/*_1612_*.csv
+!plots/*_1612_*.png
+!plots/*_1712_*.csv
+!plots/*_1712_*.png
+!plots/*_1812_*.csv
+!plots/*_1812_*.png
