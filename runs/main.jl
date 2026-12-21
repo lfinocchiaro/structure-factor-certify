@@ -23,8 +23,7 @@ const STRINGS = (true,)       # (false, true): also the bounds without strings
 
 # Square lattice: levels (L, basis), from the cheapest. Size of the moment matrix: TFIM and Heisenberg (nearest
 # neighbours) / J₁-J₂
-const SQ_LEVELS = [(3, "contiguous"),               #  136 /  208
-                   (4, "contiguous"),               #  265 /  427
+const SQ_LEVELS = [(4, "contiguous"),               #  265 /  427
                    (5, "contiguous"),               #  436 /  724
                    (3, "full"),                     #  352 /  352
                    (6, "contiguous"),               #  649 / 1099

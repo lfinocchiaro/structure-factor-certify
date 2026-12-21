@@ -23,15 +23,15 @@ the Pauli strings P met so far, indexed by `unique_id(P)`.
 """
 struct CommutatorCache
     H::PauliPolynomial
-    cache::Dict{Int,PauliPolynomial}
+    cache::Dict{PauliId,PauliPolynomial}
     function CommutatorCache(H::PauliPolynomial)
         all(c -> abs(imag(c)) < ZERO_TOL, values(H.coefs)) || error("CommutatorCache: the Hamiltonian must be Hermitian (real coefficients)")
-        return new(H, Dict{Int,PauliPolynomial}())
+        return new(H, Dict{PauliId,PauliPolynomial}())
     end
 end
 
 "Commutator [H, P] of the Hamiltonian with the Pauli string of id `uid`, cached."
-hamiltonian_commutator!(c::CommutatorCache, uid::Int) =
+hamiltonian_commutator!(c::CommutatorCache, uid::Integer) =
     get!(() -> remove_zeros(commutator(c.H, from_monomial(pauli_from_id(c.H.n, uid)))), c.cache, uid)
 
 # Extend the map f (TimeWord -> TimePolynomial) linearly to the polynomial p

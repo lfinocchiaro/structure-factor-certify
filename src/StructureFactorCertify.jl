@@ -10,7 +10,7 @@ using LinearAlgebra
 using Printf
 
 # Pauli algebra
-export PauliMonomial, PauliPolynomial
+export PauliMonomial, PauliPolynomial, PauliId
 export unique_id, pauli_from_id, from_monomial, commutator
 
 # Interactions, lattices and Hamiltonians

@@ -32,11 +32,11 @@ struct MomentMap <: AbstractMomentMap
     L::Int
     symmetries::Symmetries
     canonical_uid::Function           # uid → uid of the representative of its equivalence class
-    moments::Dict{Int,VariableRef}   # canonical uid → ρ(Q), only for Q not forced to 0
+    moments::Dict{PauliId,VariableRef}   # canonical uid → ρ(Q), only for Q not forced to 0
 end
 
 MomentMap(model::Model, L::Int, symmetries::Symmetries, canonical_uid::Function = identity) =
-    MomentMap(model, L, symmetries, canonical_uid, Dict{Int,VariableRef}())
+    MomentMap(model, L, symmetries, canonical_uid, Dict{PauliId,VariableRef}())
 
 "Tuple of Z₂ parities labelling the symmetry sector of the Pauli string `term` (or `PauliMonomial`)."
 symmetry_sector(mm::MomentMap, term) = Tuple(z2_parity(term, sym) for sym in mm.symmetries.z2)
@@ -48,11 +48,11 @@ function vanishes_by_symmetry(mm::MomentMap, term)
 end
 
 "Whether ρ(Q) for the Pauli string with id `uid` needs no new variable: Q = I, ρ(Q) = 0 by symmetry, or the variable exists."
-has_moment(mm::MomentMap, uid::Int) =
+has_moment(mm::MomentMap, uid::Integer) =
     uid == 0 || vanishes_by_symmetry(mm, pauli_from_id(mm.L, uid).term) || haskey(mm.moments, mm.canonical_uid(uid))
 
 "JuMP variable ρ(Q) for the Pauli string with id `uid`, created on first call."
-function moment_variable!(mm::MomentMap, uid::Int)
+function moment_variable!(mm::MomentMap, uid::Integer)
     return get!(mm.moments, uid) do
         @variable(mm.model, base_name = "y[$uid]")
     end

@@ -76,7 +76,7 @@ function build_structure_factor_observable(tf::TestFunction, L::Int)
     N  = tf.N
     x0 = L ÷ 2 + 1   # reference site
     x0 - N ≥ 1 && x0 + N ≤ L || error("Chain too short for test function with N=$N. Need L ≥ $(2N+1), got L=$L.")
-    coefs = Dict{Int,ComplexF64}()
+    coefs = Dict{PauliId,ComplexF64}()
     for x in -N:N
         c = phi_at(tf, -x)
         iszero(c) && continue

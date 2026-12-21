@@ -45,19 +45,20 @@ struct TimeWord
     n::Int
     tpow::Int
     fams::Vector{TimeFamily}
-    uids::Vector{Int}
-    function TimeWord(n::Int, tpow::Int, fams::Vector{TimeFamily}, uids::Vector{Int})
-        1 ≤ n ≤ 31 || error("TimeWord: n = $n sites is not supported (base-4 Int ids need n ≤ 31)")
+    uids::Vector{PauliId}
+    function TimeWord(n::Int, tpow::Int, fams::Vector{TimeFamily}, uids::AbstractVector{<:Integer})
+        1 ≤ n ≤ MAX_PAULI_SITES || error("TimeWord: n = $n sites is not supported (Pauli ids need n ≤ $MAX_PAULI_SITES)")
         tpow ≥ 0 || error("TimeWord: negative power of t̃ ($tpow)")
         length(fams) == length(uids) || error("TimeWord: $(length(fams)) families for $(length(uids)) blocks")
-        all(u -> 0 < u < 4^n, uids) || error("TimeWord: identity block or invalid Pauli id in $uids")
+        uids = convert(Vector{PauliId}, uids)   # the same vector if it already is one
+        all(u -> u > 0 && u >> (2n) == 0, uids) || error("TimeWord: identity block or invalid Pauli id in $uids")
         all(k -> fams[k] != fams[k+1], 1:length(fams)-1) ||
             error("TimeWord: consecutive blocks of the same family in $fams (use time_word to bring blocks to normal form)")
         return new(n, tpow, fams, uids)
     end
 end
 
-TimeWord(n::Int; tpow::Int = 0) = TimeWord(n, tpow, TimeFamily[], Int[])
+TimeWord(n::Int; tpow::Int = 0) = TimeWord(n, tpow, TimeFamily[], PauliId[])
 
 function TimeWord(fam::TimeFamily, P::PauliMonomial; tpow::Int = 0)
     uid = unique_id(P)
@@ -84,7 +85,7 @@ end
 # Multiply the blocks (fams, uids), in normal form, on the right by the block (fam, uid), in place: a block of
 # the same family as the last one is merged with it by the Pauli rule (and dropped if the product is the
 # identity). Returns the phase of the product.
-function _push_block!(fams::Vector{TimeFamily}, uids::Vector{Int}, n::Int, fam::TimeFamily, uid::Int)
+function _push_block!(fams::Vector{TimeFamily}, uids::Vector{PauliId}, n::Int, fam::TimeFamily, uid::Integer)
     uid == 0 && return 1.0 + 0im
     if !isempty(fams) && fams[end] == fam
         phase, Q = pauli_from_id(n, uids[end]) * pauli_from_id(n, uid)
@@ -102,7 +103,7 @@ function _push_block!(fams::Vector{TimeFamily}, uids::Vector{Int}, n::Int, fam::
     return 1.0 + 0im
 end
 
-_block_uid(uid::Int) = uid
+_block_uid(uid::Integer) = uid
 _block_uid(P::PauliMonomial) = unique_id(P)
 
 """
@@ -113,7 +114,7 @@ Normal form of the product t̃^tpow B₁B₂⋯ of the `blocks`, given as pairs 
 multiplied with the Pauli rule, and identity blocks are dropped.
 """
 function time_word(n::Int, blocks; tpow::Int = 0)
-    fams, uids = TimeFamily[], Int[]
+    fams, uids = TimeFamily[], PauliId[]
     phase = 1.0 + 0im
     for (fam, P) in blocks
         phase *= _push_block!(fams, uids, n, fam, _block_uid(P))
@@ -314,7 +315,7 @@ end
 `collapse` applied to every word of `p`: the equal-time Pauli polynomial obtained by identifying all families.
 """
 function collapse(p::TimePolynomial)
-    coefs = Dict{Int,ComplexF64}()
+    coefs = Dict{PauliId,ComplexF64}()
     for (w, c) in p.coefs
         phase, P = collapse(w)
         uid = unique_id(P)

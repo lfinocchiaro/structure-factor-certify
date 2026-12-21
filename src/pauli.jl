@@ -54,15 +54,23 @@ function Base.:*(p1::PauliMonomial, p2::PauliMonomial)
     return phase, PauliMonomial(p1.n, term)
 end
 
-"""
-    unique_id(p::PauliMonomial) -> Int
+"Integer type of the ids of Pauli strings (`unique_id`): 2 bits per site, so at most `MAX_PAULI_SITES` sites."
+const PauliId = Int128
 
-Base-4 integer encoding of a Pauli string (the identity has id 0). Inverse of `pauli_from_id`.
+"Largest number of sites whose Pauli strings have an id (`unique_id`): 63, e.g. a 7×7 window."
+const MAX_PAULI_SITES = 63
+
+"""
+    unique_id(p::PauliMonomial) -> PauliId
+
+Base-4 integer encoding of a Pauli string (the identity has id 0), as a `PauliId` (Int128): at most
+`MAX_PAULI_SITES` = 63 sites. Inverse of `pauli_from_id`.
 """
 function unique_id(p::PauliMonomial)
-    s = 0
+    p.n ≤ MAX_PAULI_SITES || error("Pauli strings on $(p.n) sites have no id: at most $MAX_PAULI_SITES sites (PauliId = $PauliId)")
+    s = zero(PauliId)
     for i in 1:p.n
-        s += p.term[i] * (4^(i-1))
+        s |= PauliId(p.term[i]) << (2 * (i - 1))
     end
     return s
 end
@@ -72,11 +80,14 @@ end
 
 Pauli string on `n` qubits with id `uid`. Inverse of `unique_id`.
 """
-function pauli_from_id(n::Int, uid::Int)
+function pauli_from_id(n::Int, uid::Integer)
+    n ≤ MAX_PAULI_SITES || error("Pauli strings on $n sites have no id: at most $MAX_PAULI_SITES sites (PauliId = $PauliId)")
+    uid = PauliId(uid)
+    (uid ≥ 0 && uid >> (2n) == 0) || error("Invalid id $uid of a Pauli string on $n sites")
     term = Vector{Int}(undef, n)
     for i in 1:n
-        term[i] = uid % 4
-        uid ÷= 4
+        term[i] = Int(uid & 3)
+        uid >>= 2
     end
     return PauliMonomial(n, term)
 end
@@ -96,7 +107,7 @@ Linear combination ∑ c_Q Q of Pauli strings on `n` qubits, stored as `coefs[un
 """
 struct PauliPolynomial
     n::Int                          # number of qubits
-    coefs::Dict{Int,ComplexF64}     # uid -> coefficient
+    coefs::Dict{PauliId,ComplexF64}   # uid -> coefficient
 end
 
 function Base.string(p::PauliPolynomial)
@@ -139,7 +150,7 @@ Base.:+(p::PauliPolynomial, x) = p + _as_polynomial(p, x)
 Base.:+(x, p::PauliPolynomial) = p + x
 
 function Base.:*(p::PauliPolynomial, q::PauliPolynomial)
-    coefs = Dict{Int,ComplexF64}()
+    coefs = Dict{PauliId,ComplexF64}()
     for (uid1, c1) in p.coefs
         m1 = pauli_from_id(p.n, uid1)
         for (uid2, c2) in q.coefs

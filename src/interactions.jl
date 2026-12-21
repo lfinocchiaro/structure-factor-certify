@@ -110,7 +110,7 @@ num_sites(::Square_Lattice_2D, L::Int) = L^2
 
 # Polynomial ∑ c · term from a list of (c, term) pairs (the coefficients of a repeated term add up)
 function hamiltonian_from_terms(n::Int, terms::Vector{Tuple{ComplexF64,Vector{Int}}})
-    coefs = Dict{Int,ComplexF64}()
+    coefs = Dict{PauliId,ComplexF64}()
     for (c, t) in terms
         uid = unique_id(PauliMonomial(n, t))
         coefs[uid] = get(coefs, uid, 0.0 + 0im) + c
@@ -250,7 +250,7 @@ contains the ground-state energy per site of the infinite lattice.
 """
 function energy_density(int::Square_Lattice_Interaction, L::Int)
     terms = filter(t -> !iszero(first(t)), site_terms(int))
-    isempty(terms) && return PauliPolynomial(L^2, Dict{Int,ComplexF64}())
+    isempty(terms) && return PauliPolynomial(L^2, Dict{PauliId,ComplexF64}())
     r = map((1, 2)) do k   # the bounding box of h_r, of width w along axis k, starts at (L-w+1)÷2 + 1
         lo, hi = extrema(op[k] for (_, ops) in terms for op in ops)
         hi - lo < L || error("The terms of one site span $(hi - lo + 1) sites along axis $k: need L ≥ $(hi - lo + 1), got L=$L")

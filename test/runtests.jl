@@ -16,6 +16,15 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
         @test phase == -1.0im && Q.term == [3]    # YX = -iZ
         P = PauliMonomial(3, [0, 2, 3])
         @test pauli_from_id(3, unique_id(P)).term == P.term
+        # Windows of more than 32 sites (6×6, 7×7): distinct ids, also for the strings on the last sites
+        for n in (36, SFC.MAX_PAULI_SITES)
+            terms = [[k == s ? a : 0 for k in 1:n] for s in (1, 32, 33, n) for a in 1:3]
+            push!(terms, fill(3, n), [isodd(k) ? 2 : 1 for k in 1:n])
+            uids = [unique_id(PauliMonomial(n, t)) for t in terms]
+            @test allunique(uids) && all(>(0), uids)
+            @test all(pauli_from_id(n, u).term == t for (u, t) in zip(uids, terms))
+        end
+        @test_throws ErrorException unique_id(PauliMonomial(64, zeros(Int, 64)))
     end
 
     include("dynamics.jl")

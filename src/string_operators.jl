@@ -63,7 +63,7 @@ V_c = S_c H S_c - H for the string S_c = ∏_{j≤c} σ_j of the Z₂ symmetry `
 of `H` whose restriction to the sites 1..c is odd under `sym`.
 """
 function string_twist(H::PauliPolynomial, sym::Z2Symmetry, c::Int)
-    coefs = Dict{Int,ComplexF64}()
+    coefs = Dict{PauliId,ComplexF64}()
     for (uid, coef) in H.coefs
         abs(coef) > ZERO_TOL || continue   # Hamiltonians may store zero coefficients (e.g. g = 0)
         z2_parity(view(pauli_from_id(H.n, uid).term, 1:c), sym) == 1 && (coefs[uid] = -2coef)
@@ -116,7 +116,7 @@ function add_string_blocks!(mm::MomentMap, system::Spin_Lattice, relax::Relaxati
     isempty(cuts) && return sizes, used
     syms = string_symmetries(H)
     isempty(syms) && error("string_op needs a Z₂ symmetry ∏X, ∏Y or ∏Z of the Hamiltonian")
-    seen = Set{Dict{Int,ComplexF64}}()   # twists already used, with the basis `inner`
+    seen = Set{Dict{PauliId,ComplexF64}}()   # twists already used, with the basis `inner`
     for sym in syms
         n_blocks = length(sizes)
         if relax.string_joint

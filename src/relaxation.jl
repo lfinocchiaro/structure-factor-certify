@@ -50,7 +50,7 @@ function stationarity_polynomials(::CommutatorKMS, H::PauliPolynomial, inner::Ve
 end
 
 function stationarity_polynomials(::AnticommutatorKMS, H::PauliPolynomial, inner::Vector{PauliMonomial})
-    products = Dict{Int,PauliMonomial}()   # distinct PᵢPⱼ, up to a phase
+    products = Dict{PauliId,PauliMonomial}()   # distinct PᵢPⱼ, up to a phase
     for i in eachindex(inner), j in i:lastindex(inner)
         _, Q = inner[i] * inner[j]
         products[unique_id(Q)] = Q
