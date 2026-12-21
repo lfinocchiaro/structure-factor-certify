@@ -33,6 +33,9 @@ JuliaLocalPreferences.toml
 # .vscode
 .vscode/
 
+# Output of nohup (runs/main.jl writes its own log, runs/mainDDMM.log)
+nohup.out
+
 # Generated tables and figures: ignored by default, except the reference tables and figures listed below
 plots/*.csv
 plots/*.png

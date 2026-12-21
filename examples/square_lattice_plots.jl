@@ -5,7 +5,8 @@ defaults. Also run by runs/main.jl. Tables and figures go to plots/.
 
   square_levels_table / plot_square_levels:  energy per site and one observable per model (Heisenberg, J₁-J₂ at
                                              J₂ = 0.5, TFIM at g = 3), at several levels (L, basis), without and
-                                             with the RDM constraints of `rdm_shape`
+                                             with the RDM constraints of `rdm_shape`, or with each level's own
+                                             RDM variants (L, basis, rdms)
   square_tfim_X_table / plot_square_tfim_X:  ⟨X⟩ of the TFIM vs g across g_c ≈ 3.044, at several levels
 
 Usage (from the repository root, `julia --project=examples`):
@@ -27,6 +28,14 @@ const SQUARE_LEVELS = [(3, "contiguous"), (4, "contiguous"), (5, "contiguous")] 
 
 square_stamp() = Libc.strftime("%d%m_%Hh%M", time())
 
+# Name of the basis of a level in tables and figures: "contiguous" or "full" (with d = 2), or the tag of a moment
+# basis, e.g. "F2+C3" for [Full(2), Contiguous(3)]
+basis_name(basis::AbstractString) = basis
+basis_name(basis) = basis_tag(basis)
+
+# RDM variants of a level (L, basis) or (L, basis, rdms): its own vector rdms, otherwise `default`
+level_rdms(level, default) = length(level) ≥ 3 ? level[3] : default
+
 # σᵃ_r at the centre of the L×L window
 site_observable(L, a) = from_monomial(PauliMonomial(L^2, square_term(L, (L ÷ 2 + 1, L ÷ 2 + 1, a))))
 
@@ -36,9 +45,12 @@ function correlator(L, δ, a = 3)
     return from_monomial(PauliMonomial(L^2, square_term(L, (r[1], r[2], a), (r[1] + δ[1], r[2] + δ[2], a))))
 end
 
-"Certified interval (lo, hi) ∋ ⟨obs⟩ at the level (L, d, basis), with translation invariance, and the solve time."
+"""Certified interval (lo, hi) ∋ ⟨obs⟩ at the level (L, d, basis), with translation invariance, and the solve time.
+`basis` is "contiguous" or "full" with the degree `d`, or a moment basis such as `[Full(2), Contiguous(3)]` (then
+`d` is not used)."""
 function tl_bounds(int, obs; L, d = 2, basis = "contiguous", rdm_shape = nothing, optimizer = optimizer)
-    relax = Relaxation(; L, d, basis, rdm_shape, use_translation = true)
+    relax = basis isa AbstractString ? Relaxation(; L, d, basis, rdm_shape, use_translation = true) :
+                                       Relaxation(; L, basis, rdm_shape, use_translation = true)
     t = @elapsed (lo, hi), _ = compute_bounds(GS_Observable_Problem(Square_Lattice_2D(2, int), obs), relax;
                                               optimizer, verbose = false)
     return lo, hi, t
@@ -83,28 +95,39 @@ end
 
 """
     square_levels_table(; levels = SQUARE_LEVELS, rdm_shape = [2, :plus], cases = square_level_cases(), optimizer,
-                        dir = PLOTS_DIR)
+                        dir = PLOTS_DIR, file = nothing)
 
-Certified intervals for each case, level (L, basis) and RDM shape (none, then `rdm_shape`), in
-`dir`/table_square_levels_<date>.csv, one row each, written as soon as it is computed. Returns the file name.
+Certified intervals for each level, case and RDM variant, in `dir`/table_square_levels_<date>.csv, one row each,
+written as soon as it is computed. With `file`, the rows are appended to that existing table instead. Returns the
+file name.
+
+A level is (L, basis) or (L, basis, rdms):
+- `basis` as in `tl_bounds`: "contiguous" or "full" with d = 2, or a moment basis such as `[Full(2), Contiguous(3)]`,
+- `rdms` the RDM variants of the level, each `nothing` or an `rdm_shape` of `Relaxation`: e.g. `[nothing, [2, :plus]]`,
+  or `[3]` for 3×3 squares only. Without it: no RDM, then `rdm_shape`.
+A level may appear several times with different variants, e.g. a costly variant at the end of `levels`: the figure
+groups them.
 """
 function square_levels_table(; levels = SQUARE_LEVELS, rdm_shape = [2, :plus], cases = square_level_cases(),
-                             optimizer = optimizer, dir = PLOTS_DIR)
-    file = joinpath(mkpath(dir), "table_square_levels_$(square_stamp()).csv")
+                             optimizer = optimizer, dir = PLOTS_DIR, file = nothing)
+    append = file !== nothing
+    append || (file = joinpath(mkpath(dir), "table_square_levels_$(square_stamp()).csv"))
     rdms = rdm_shape === nothing ? (nothing,) : (nothing, rdm_shape)
-    open(file, "w") do io
-        println(io, "model,observable,L,basis,rdm_shape,lo,hi,time_s,ref,ref_label")
-        for (L, basis) in levels, (model, int, name, obs, ref) in cases, rdm in rdms
+    open(file, append ? "a" : "w") do io
+        append || println(io, "model,observable,L,basis,rdm_shape,lo,hi,time_s,ref,ref_label")
+        for level in levels, (model, int, name, obs, ref) in cases, rdm in level_rdms(level, rdms)
+            L, basis = level[1], level[2]
             lo, hi, t = tl_bounds(int, obs(L); L, basis, rdm_shape = rdm, optimizer)
-            @printf("%-18s %-26s L=%d %-10s %-16s: %9.5f ≤ ⟨O⟩ ≤ %9.5f   (%.1f s)\n",
-                    model, name, L, basis, rdm_label(rdm), lo, hi, t)
+            @printf("%-18s %-26s L=%d %-10s %-20s: %9.5f ≤ ⟨O⟩ ≤ %9.5f   (%.1f s)\n",
+                    model, name, L, basis_name(basis), rdm_label(rdm), lo, hi, t)
             flush(stdout)
             r, r_label = ref === nothing ? ("", "") : (ref[1], csv_text(ref[2]))
-            println(io, join((csv_text(model), csv_text(name), L, basis, rdm_shape_label(rdm), lo, hi, t, r, r_label), ','))
+            println(io, join((csv_text(model), csv_text(name), L, basis_name(basis), rdm_shape_label(rdm), lo, hi, t, r,
+                              r_label), ','))
             flush(io)
         end
     end
-    println("Table written to $file")
+    println(append ? "Rows appended to $file" : "Table written to $file")
     return file
 end
 
@@ -174,19 +197,22 @@ end
     square_tfim_X_table(; g_list = 2.0:0.1:4.0, levels = SQUARE_LEVELS, rdm_shape = [2, :plus], optimizer,
                         dir = PLOTS_DIR)
 
-Certified intervals for ⟨X⟩ of the square TFIM (J = 1) for each g and level (L, basis), with the RDM constraints of
-`rdm_shape`, in `dir`/table_square_TFIM_X_<date>.csv: one row per g, written as soon as it is computed, columns `g`,
-`lo_L<L>_<basis>_rdm<shape>`, `hi_...`. Returns the file name.
+Certified intervals for ⟨X⟩ of the square TFIM (J = 1) for each g, level and RDM variant, in
+`dir`/table_square_TFIM_X_<date>.csv: one row per g, written as soon as it is computed, columns `g`,
+`lo_L<L>_<basis>_rdm<shape>`, `hi_...`. Levels (L, basis) or (L, basis, rdms) as in `square_levels_table`; a level
+without its own variants rdms is computed with the RDM constraints of `rdm_shape` only. Returns the file name.
 """
 function square_tfim_X_table(; g_list = 2.0:0.1:4.0, levels = SQUARE_LEVELS, rdm_shape = [2, :plus],
                              optimizer = optimizer, dir = PLOTS_DIR)
     file = joinpath(mkpath(dir), "table_square_TFIM_X_$(square_stamp()).csv")
-    header = ["g"; vec(["$(s)_L$(L)_$(basis)_rdm$(rdm_shape_label(rdm_shape))" for s in ("lo", "hi"), (L, basis) in levels])]
+    columns = [(level[1], level[2], rdm) for level in levels for rdm in level_rdms(level, (rdm_shape,))]
+    header = ["g"; vec(["$(s)_L$(L)_$(basis_name(basis))_rdm$(rdm_shape_label(rdm))" for s in ("lo", "hi"), (L, basis, rdm) in columns])]
     open(file, "w") do io
         writedlm(io, permutedims(header), ',')
         for g in g_list
             int = TFIM_2D_Interaction(1.0, g)
-            t = @elapsed row = [tl_bounds(int, site_observable(L, 1); L, basis, rdm_shape, optimizer)[1:2] for (L, basis) in levels]
+            t = @elapsed row = [tl_bounds(int, site_observable(L, 1); L, basis, rdm_shape = rdm, optimizer)[1:2]
+                                for (L, basis, rdm) in columns]
             writedlm(io, permutedims([g; collect(Iterators.flatten(row))]), ',')
             flush(io)
             @printf("g = %.2f:%s   (%.1f s)\n", g, join([@sprintf("  [%.5f, %.5f]", lo, hi) for (lo, hi) in row]), t)
@@ -202,23 +228,29 @@ Older columns without the suffix _rdm<label> have no RDM."""
 function read_square_sweep(file)
     M, header = readdlm(file, ',', Float64; header = true)
     levels = map(vec(header)[2:2:end]) do c
-        m = match(r"^lo_L(\d+)_([a-z]+)(?:_rdm(.+))?$", c)
+        m = match(r"^lo_L(\d+)_([^_]+)(?:_rdm(.+))?$", c)   # basis: "contiguous", "full" or a tag such as "F2+C3"
         (parse(Int, m[1]), String(m[2]), m[3] === nothing ? "none" : String(m[3]))
     end
     return (; g = M[:, 1], levels, lo = M[:, 2:2:end], hi = M[:, 3:2:end])
 end
 
-"One band [lo, hi] of ⟨X⟩ vs g per level of a `square_tfim_X_table` table (`:latest`: the most recent one in plots/)."
+"""One band [lo, hi] of ⟨X⟩ vs g per level of a `square_tfim_X_table` table (`:latest`: the most recent one in
+plots/), or of several tables, given as a vector of files (e.g. tables with different g grids)."""
 function plot_square_tfim_X(file = :latest; save = true)
     file === :latest && (file = latest_square("table_square_TFIM_X_"))
-    println("Table: $file")
-    tab = read_square_sweep(file)
+    files = file isa AbstractVector ? file : [file]
     fig = plot(; xlabel = "g", ylabel = "⟨X⟩", title = "Square TFIM (J = 1): certified bounds on ⟨X⟩",
                legend = :topright, framestyle = :box, size = (700, 500))
-    for (k, (L, basis, rdm)) in enumerate(tab.levels)
-        plot!(fig, tab.g, tab.lo[:, k]; fillrange = tab.hi[:, k], fillalpha = 0.25, lw = 1, color = k,
-              marker = :circle, ms = 2, msw = 0, label = "L=$L $basis, $(rdm_label(rdm))")
-        plot!(fig, tab.g, tab.hi[:, k]; lw = 1, color = k, marker = :circle, ms = 2, msw = 0, label = "")
+    k = 0   # colour: one per band, across the tables
+    for f in files
+        println("Table: $f")
+        tab = read_square_sweep(f)
+        for (j, (L, basis, rdm)) in enumerate(tab.levels)
+            k += 1
+            plot!(fig, tab.g, tab.lo[:, j]; fillrange = tab.hi[:, j], fillalpha = 0.25, lw = 1, color = k,
+                  marker = :circle, ms = 2, msw = 0, label = "L=$L $basis, $(rdm_label(rdm))")
+            plot!(fig, tab.g, tab.hi[:, j]; lw = 1, color = k, marker = :circle, ms = 2, msw = 0, label = "")
+        end
     end
     vline!(fig, [G_C]; color = :gray, ls = :dot, label = "g_c ≈ $G_C")
     if save

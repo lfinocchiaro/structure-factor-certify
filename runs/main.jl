@@ -1,7 +1,12 @@
-# Long computations: tables (CSV) and figures (PNG) go to plots/. From the repository root:
+# Long computations: tables (CSV) and figures (PNG) go to plots/, all the output to runs/mainDDMM.log (day and month
+# of the start; a second run on the same day overwrites it). From the repository root:
 #   julia --project=examples runs/main.jl
-# detached, with a log:
-#   nohup julia --project=examples runs/main.jl > runs/main.log 2>&1 &
+# detached (follow it with tail -f runs/mainDDMM.log; nohup.out only gets errors from before main.jl starts):
+#   nohup julia --project=examples runs/main.jl &
+
+const LOG_IO = open(joinpath(@__DIR__, "main$(Libc.strftime("%d%m", time())).log"), "w")
+redirect_stdio(; stdout = LOG_IO, stderr = LOG_IO)   # also the warnings, errors and solver messages
+atexit(() -> flush(LOG_IO))
 
 ENV["GKSwstype"] = "100"   # figures without a display
 
@@ -15,6 +20,19 @@ const RUN = (exact = false, square = true, tfim = false, sf_sweep = false, two_t
 const LS      = (9, 11, 13)   # window sizes for the bounds vs Fejér N
 const N_LIST  = [4, 6]        # Fejér N, each computed at the L with 2N + 1 ≤ L
 const STRINGS = (true,)       # (false, true): also the bounds without strings
+
+# Square lattice: levels (L, basis), from the cheapest. Size of the moment matrix: TFIM and Heisenberg (nearest
+# neighbours) / J₁-J₂
+const SQ_LEVELS = [(3, "contiguous"),               #  136 /  208
+                   (4, "contiguous"),               #  265 /  427
+                   (5, "contiguous"),               #  436 /  724
+                   (3, "full"),                     #  352 /  352
+                   (6, "contiguous"),               #  649 / 1099
+                   (7, "contiguous"),               #  904 / 1552
+                   (3, [Full(2), Contiguous(3)])]   #  946 / 1648
+const SQ_RDM23 = [(2, 3), (3, 2), :plus]   # 2×3 rectangles, both orientations (they contain the 2×2 squares), and plus
+const SQ_RDMS  = [nothing, [2, :plus], SQ_RDM23]   # RDM variants of each level in the levels table
+const SQ_SWEEP_LEVELS = filter(!=((3, "full")), SQ_LEVELS)   # ⟨X⟩ vs g, with the SQ_RDM23 RDM
 
 function run_step(f, name)
     RUN[name] || return
@@ -53,9 +71,8 @@ run_step(:exact) do        # exact structure factor, Fejér kernels and overlaps
 end
 
 run_step(:square) do       # square lattice: bounds at several levels, and ⟨X⟩ of the TFIM vs g
-    levels = [(3, "contiguous"), (4, "contiguous"), (5, "contiguous")]   # (L, basis), d = 2
-    plot_square_levels(square_levels_table(; levels, rdm_shape = [2, :plus]))
-    plot_square_tfim_X(square_tfim_X_table(; levels, rdm_shape = [2, :plus], g_list = 2.0:0.1:4.0))
+    plot_square_levels(square_levels_table(; levels = [(L, basis, SQ_RDMS) for (L, basis) in SQ_LEVELS]))
+    plot_square_tfim_X(square_tfim_X_table(; levels = SQ_SWEEP_LEVELS, rdm_shape = SQ_RDM23, g_list = 2.0:0.1:4.0))
 end
 
 run_step(() -> bounds_vs_N(:TFIM), :tfim)
