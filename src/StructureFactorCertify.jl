@@ -8,6 +8,7 @@ using JuMP
 using Combinatorics
 using LinearAlgebra
 using Printf
+using BitIntegers: UInt256   # ids of Pauli strings on up to 128 sites (`PauliId`)
 
 # Pauli algebra
 export PauliMonomial, PauliPolynomial, PauliId

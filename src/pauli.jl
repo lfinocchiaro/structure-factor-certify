@@ -54,17 +54,18 @@ function Base.:*(p1::PauliMonomial, p2::PauliMonomial)
     return phase, PauliMonomial(p1.n, term)
 end
 
-"Integer type of the ids of Pauli strings (`unique_id`): 2 bits per site, so at most `MAX_PAULI_SITES` sites."
-const PauliId = Int128
+"""Integer type of the ids of Pauli strings (`unique_id`): UInt256 (BitIntegers.jl), 2 bits per site, so at most
+`MAX_PAULI_SITES` sites."""
+const PauliId = UInt256
 
-"Largest number of sites whose Pauli strings have an id (`unique_id`): 63, e.g. a 7×7 window."
-const MAX_PAULI_SITES = 63
+"Largest number of sites whose Pauli strings have an id (`unique_id`): 128, e.g. an 11×11 window."
+const MAX_PAULI_SITES = 128
 
 """
     unique_id(p::PauliMonomial) -> PauliId
 
-Base-4 integer encoding of a Pauli string (the identity has id 0), as a `PauliId` (Int128): at most
-`MAX_PAULI_SITES` = 63 sites. Inverse of `pauli_from_id`.
+Base-4 integer encoding of a Pauli string (the identity has id 0), as a `PauliId` (UInt256): at most
+`MAX_PAULI_SITES` = 128 sites. Inverse of `pauli_from_id`.
 """
 function unique_id(p::PauliMonomial)
     p.n ≤ MAX_PAULI_SITES || error("Pauli strings on $(p.n) sites have no id: at most $MAX_PAULI_SITES sites (PauliId = $PauliId)")
@@ -82,8 +83,8 @@ Pauli string on `n` qubits with id `uid`. Inverse of `unique_id`.
 """
 function pauli_from_id(n::Int, uid::Integer)
     n ≤ MAX_PAULI_SITES || error("Pauli strings on $n sites have no id: at most $MAX_PAULI_SITES sites (PauliId = $PauliId)")
+    (uid ≥ 0 && PauliId(uid) >> (2n) == 0) || error("Invalid id $uid of a Pauli string on $n sites")
     uid = PauliId(uid)
-    (uid ≥ 0 && uid >> (2n) == 0) || error("Invalid id $uid of a Pauli string on $n sites")
     term = Vector{Int}(undef, n)
     for i in 1:n
         term[i] = Int(uid & 3)
