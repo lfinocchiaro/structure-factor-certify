@@ -1,0 +1,109 @@
+model,observable,L,basis,rdm_shape,lo,hi,time_s,ref,ref_label
+"Heisenberg","energy per site",4,contiguous,none,-0.7243441020226945,-0.214285715037418,15.981945769,-0.66944,"QMC"
+"Heisenberg","energy per site",4,contiguous,2+plus,-0.7243441009323454,-0.2142857155743671,1.235191245,-0.66944,"QMC"
+"Heisenberg","energy per site",4,contiguous,2x3+3x2+plus,-0.7237074092792045,-0.2142857153930971,2.152174651,-0.66944,"QMC"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",4,contiguous,none,-0.9744067860618988,0.38768851695923556,0.864445421,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",4,contiguous,2+plus,-0.9451505973306068,0.30954137295665735,0.868669723,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",4,contiguous,2x3+3x2+plus,-0.9240877837206237,0.28423343971582715,1.794913874,-0.4462933333333334,"symmetric ground state"
+"J₁-J₂, J₂ = 0.5","energy per site",4,contiguous,none,-0.5496079872130798,-0.174181814007637,4.010362111,,
+"J₁-J₂, J₂ = 0.5","energy per site",4,contiguous,2+plus,-0.549607572241246,-0.17933755970743445,4.391940681,,
+"J₁-J₂, J₂ = 0.5","energy per site",4,contiguous,2x3+3x2+plus,-0.5495885814683241,-0.180902986957837,5.008085634,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",4,contiguous,none,-0.9541381519790695,0.8581620320008102,4.567779559,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",4,contiguous,2+plus,-0.9491072441792374,0.8544503759230112,4.832538773,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",4,contiguous,2x3+3x2+plus,-0.9400201579096296,0.8338005531331858,5.3812157,,
+"TFIM, g = 3.0","energy per site",4,contiguous,none,-3.2213623702524,-3.0828273246522,3.585451224,,
+"TFIM, g = 3.0","energy per site",4,contiguous,2+plus,-3.221220738366543,-3.0837354274987794,3.25991335,,
+"TFIM, g = 3.0","energy per site",4,contiguous,2x3+3x2+plus,-3.2207559753093244,-3.0838708374774946,4.416677282,,
+"TFIM, g = 3.0","⟨X⟩",4,contiguous,none,-0.9556739712331248,-0.7471639850095764,3.347012143,,
+"TFIM, g = 3.0","⟨X⟩",4,contiguous,2+plus,-0.95563814313163,-0.7487590176851591,3.033007191,,
+"TFIM, g = 3.0","⟨X⟩",4,contiguous,2x3+3x2+plus,-0.9555811902587626,-0.7501742048492314,4.190582105,,
+"Heisenberg","energy per site",5,contiguous,none,-0.7137319818297867,-0.23467714158829395,2.844900935,-0.66944,"QMC"
+"Heisenberg","energy per site",5,contiguous,2+plus,-0.7137319810500127,-0.2346771408646981,2.880192604,-0.66944,"QMC"
+"Heisenberg","energy per site",5,contiguous,2x3+3x2+plus,-0.7136055001221461,-0.23467714065130899,3.23752512,-0.66944,"QMC"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",5,contiguous,none,-0.9351690393051717,0.33792503641054095,3.548103809,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",5,contiguous,2+plus,-0.8737132736650606,0.25782453919448794,3.536490299,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",5,contiguous,2x3+3x2+plus,-0.8501571236717009,0.22242039073437248,3.813175015,-0.4462933333333334,"symmetric ground state"
+"J₁-J₂, J₂ = 0.5","energy per site",5,contiguous,none,-0.5420036164187753,-0.19032970428170654,23.12411518,,
+"J₁-J₂, J₂ = 0.5","energy per site",5,contiguous,2+plus,-0.542003458090635,-0.1921480237168884,23.010471209,,
+"J₁-J₂, J₂ = 0.5","energy per site",5,contiguous,2x3+3x2+plus,-0.5419770443332121,-0.19384939454626277,27.046782002,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",5,contiguous,none,-0.9329774367692224,0.8119469264486041,26.788640025,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",5,contiguous,2+plus,-0.9297462454200021,0.8086391848954005,25.786554366,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",5,contiguous,2x3+3x2+plus,-0.9163320856650553,0.7864695683933964,27.67783404,,
+"TFIM, g = 3.0","energy per site",5,contiguous,none,-3.21185930413985,-3.1656356690051224,15.861287362,,
+"TFIM, g = 3.0","energy per site",5,contiguous,2+plus,-3.2117845831497633,-3.1700282473515813,16.375911873,,
+"TFIM, g = 3.0","energy per site",5,contiguous,2x3+3x2+plus,-3.211401863843827,-3.1710167783292333,16.123167901,,
+"TFIM, g = 3.0","⟨X⟩",5,contiguous,none,-0.9404965629943907,-0.7965427071938469,16.731206606,,
+"TFIM, g = 3.0","⟨X⟩",5,contiguous,2+plus,-0.9354667013143776,-0.8044125894700379,17.087580585,,
+"TFIM, g = 3.0","⟨X⟩",5,contiguous,2x3+3x2+plus,-0.9344753639065801,-0.8086499288606528,16.026104208,,
+"Heisenberg","energy per site",3,full,none,-0.7383568115144261,-2.0013029238763946e-11,2.649303298,-0.66944,"QMC"
+"Heisenberg","energy per site",3,full,2+plus,-0.7368028905050712,-8.348384973771363e-17,2.237380436,-0.66944,"QMC"
+"Heisenberg","energy per site",3,full,2x3+3x2+plus,-0.7365889140472824,-6.621061642755378e-11,2.618081858,-0.66944,"QMC"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",3,full,none,-0.9999999920359531,0.9999999935765748,3.458476282,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",3,full,2+plus,-0.9999999996817318,0.9999999972897692,3.510726829,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",3,full,2x3+3x2+plus,-0.9999999955027058,0.9999999902127894,3.611317421,-0.4462933333333334,"symmetric ground state"
+"J₁-J₂, J₂ = 0.5","energy per site",3,full,none,-0.554926843115437,9.75781955236954e-19,2.398556422,,
+"J₁-J₂, J₂ = 0.5","energy per site",3,full,2+plus,-0.5544127823447965,-4.662348862560263e-16,2.291503359,,
+"J₁-J₂, J₂ = 0.5","energy per site",3,full,2x3+3x2+plus,-0.5529266317706275,-2.4148363050955496e-11,2.450645782,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",3,full,none,-0.9999999981128205,0.9999999997139157,2.414099975,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",3,full,2+plus,-0.9999999993259673,0.9999999997128721,2.883497954,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",3,full,2x3+3x2+plus,-0.9999999984886881,0.9999999993855613,2.720482661,,
+"TFIM, g = 3.0","energy per site",3,full,none,-3.2455992853569655,-3.000000014726368,7.029754315,,
+"TFIM, g = 3.0","energy per site",3,full,2+plus,-3.245590243005218,-3.0000000155430184,7.254165682,,
+"TFIM, g = 3.0","energy per site",3,full,2x3+3x2+plus,-3.24557718408473,-3.0000000074328295,8.384255236,,
+"TFIM, g = 3.0","⟨X⟩",3,full,none,-0.999999995955897,-0.699929122735354,6.249192587,,
+"TFIM, g = 3.0","⟨X⟩",3,full,2+plus,-0.9999999965218975,-0.6999521373213233,6.867286457,,
+"TFIM, g = 3.0","⟨X⟩",3,full,2x3+3x2+plus,-0.9999999978168432,-0.6999972706880682,7.369837901,,
+"Heisenberg","energy per site",6,contiguous,none,-0.7090698792950892,-0.2388074957395052,9.425176362,-0.66944,"QMC"
+"Heisenberg","energy per site",6,contiguous,2+plus,-0.7090690027825967,-0.2388074959796131,10.873699467,-0.66944,"QMC"
+"Heisenberg","energy per site",6,contiguous,2x3+3x2+plus,-0.7089910919378355,-0.23880749588493608,10.817149386,-0.66944,"QMC"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",6,contiguous,none,-0.9237592728600154,0.3109508983919331,11.845217607,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",6,contiguous,2+plus,-0.8657157228580094,0.23652082494491466,11.622469482,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",6,contiguous,2x3+3x2+plus,-0.8458007094158295,0.20089158806551316,11.699330335,-0.4462933333333334,"symmetric ground state"
+"J₁-J₂, J₂ = 0.5","energy per site",6,contiguous,none,-0.538733462810232,-0.1939157152362918,121.969656821,,
+"J₁-J₂, J₂ = 0.5","energy per site",6,contiguous,2+plus,-0.5387144287446077,-0.19587705534494493,125.140066803,,
+"J₁-J₂, J₂ = 0.5","energy per site",6,contiguous,2x3+3x2+plus,-0.5385035392316923,-0.19668277930055456,123.892668493,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",6,contiguous,none,-0.9155268291641401,0.7885627957408039,135.322545779,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",6,contiguous,2+plus,-0.9119205988796506,0.7848942656196505,128.100356106,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",6,contiguous,2x3+3x2+plus,-0.8970576364646363,0.7643507914080039,131.355894063,,
+"TFIM, g = 3.0","energy per site",6,contiguous,none,-3.207846370170953,-3.172692423262722,74.1918544,,
+"TFIM, g = 3.0","energy per site",6,contiguous,2+plus,-3.20776774425705,-3.174891209840939,80.352899721,,
+"TFIM, g = 3.0","energy per site",6,contiguous,2x3+3x2+plus,-3.2073969098179855,-3.175548367688927,87.355198649,,
+"TFIM, g = 3.0","⟨X⟩",6,contiguous,none,-0.9346057371571194,-0.8042249878262776,79.81587652,,
+"TFIM, g = 3.0","⟨X⟩",6,contiguous,2+plus,-0.9312888348665984,-0.8089815718135859,80.707683283,,
+"TFIM, g = 3.0","⟨X⟩",6,contiguous,2x3+3x2+plus,-0.930717626717823,-0.8114917492127491,91.400690329,,
+"Heisenberg","energy per site",7,contiguous,none,-0.706831213158778,-0.23892547722125135,30.5749605,-0.66944,"QMC"
+"Heisenberg","energy per site",7,contiguous,2+plus,-0.7067903871230585,-0.23892547680954368,32.217021397,-0.66944,"QMC"
+"Heisenberg","energy per site",7,contiguous,2x3+3x2+plus,-0.7067518576875922,-0.2389254764636383,34.983315258,-0.66944,"QMC"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",7,contiguous,none,-0.9193006943235278,0.29762414519180425,35.956357688,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",7,contiguous,2+plus,-0.8601437875805827,0.2264039873836818,34.274369573,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",7,contiguous,2x3+3x2+plus,-0.839406258996301,0.19231882890868998,37.697856437,-0.4462933333333334,"symmetric ground state"
+"J₁-J₂, J₂ = 0.5","energy per site",7,contiguous,none,-0.5374765387483014,-0.19480999851379427,508.681420381,,
+"J₁-J₂, J₂ = 0.5","energy per site",7,contiguous,2+plus,-0.5373163560757073,-0.19671267213036012,529.343362124,,
+"J₁-J₂, J₂ = 0.5","energy per site",7,contiguous,2x3+3x2+plus,-0.5364998486356732,-0.1974370107939443,522.197367495,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",7,contiguous,none,-0.9092816491821644,0.7780939461299178,507.700124171,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",7,contiguous,2+plus,-0.9051295178238652,0.7742754540882054,520.028451134,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",7,contiguous,2x3+3x2+plus,-0.8892138531792801,0.7523861565714242,532.694880692,,
+"TFIM, g = 3.0","energy per site",7,contiguous,none,-3.2058715817894274,-3.174439880471825,313.785498515,,
+"TFIM, g = 3.0","energy per site",7,contiguous,2+plus,-3.2057701099319202,-3.1771223360362573,338.719375398,,
+"TFIM, g = 3.0","energy per site",7,contiguous,2x3+3x2+plus,-3.205391861325044,-3.1780770408804804,362.896526666,,
+"TFIM, g = 3.0","⟨X⟩",7,contiguous,none,-0.9317604947410129,-0.8062037433405858,327.303611576,,
+"TFIM, g = 3.0","⟨X⟩",7,contiguous,2+plus,-0.9284097177548939,-0.8111290549219976,356.296165183,,
+"TFIM, g = 3.0","⟨X⟩",7,contiguous,2x3+3x2+plus,-0.9281540387445908,-0.8132401334441567,355.793608216,,
+"Heisenberg","energy per site",3,F2+C3,none,-0.7356307601332822,-8.344633775492063e-16,21.428864487,-0.66944,"QMC"
+"Heisenberg","energy per site",3,F2+C3,2+plus,-0.735620849945763,-4.232686608210251e-11,21.736185874,-0.66944,"QMC"
+"Heisenberg","energy per site",3,F2+C3,2x3+3x2+plus,-0.7355945857110179,-4.664371350744837e-16,25.9714005,-0.66944,"QMC"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",3,F2+C3,none,-0.9999999934433271,0.9999999959113945,25.760487901,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",3,F2+C3,2+plus,-0.9999999954025185,0.9999999935177248,28.326868777,-0.4462933333333334,"symmetric ground state"
+"Heisenberg","⟨ZZ⟩, nearest neighbours",3,F2+C3,2x3+3x2+plus,-0.9999999995554181,0.9999999957259988,30.818377681,-0.4462933333333334,"symmetric ground state"
+"J₁-J₂, J₂ = 0.5","energy per site",3,F2+C3,none,-0.5419550469946302,9.486769009248164e-20,129.191407738,,
+"J₁-J₂, J₂ = 0.5","energy per site",3,F2+C3,2+plus,-0.5419550458221087,-1.9677727329525663e-15,130.376965696,,
+"J₁-J₂, J₂ = 0.5","energy per site",3,F2+C3,2x3+3x2+plus,-0.5419380468535799,-1.655309054974033e-14,142.151274904,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",3,F2+C3,none,-0.9999999976002268,0.9999999976922267,124.484485111,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",3,F2+C3,2+plus,-0.9999999969066438,0.9999999993111066,122.346008344,,
+"J₁-J₂, J₂ = 0.5","⟨ZZ⟩, diagonal neighbours",3,F2+C3,2x3+3x2+plus,-0.9999999933428582,0.9999999974039445,123.779954346,,
+"TFIM, g = 3.0","energy per site",3,F2+C3,none,-3.24552320300546,-3.0000000158571622,306.431152076,,
+"TFIM, g = 3.0","energy per site",3,F2+C3,2+plus,-3.245523208265144,-3.0000000138077225,312.429106531,,
+"TFIM, g = 3.0","energy per site",3,F2+C3,2x3+3x2+plus,-3.2455232039993778,-3.000000014402463,320.53360553,,
+"TFIM, g = 3.0","⟨X⟩",3,F2+C3,none,-0.9999999883241807,-0.7003387572383228,257.562778891,,
+"TFIM, g = 3.0","⟨X⟩",3,F2+C3,2+plus,-0.9999999950971006,-0.700338775913826,264.085538768,,
+"TFIM, g = 3.0","⟨X⟩",3,F2+C3,2x3+3x2+plus,-0.9999999967457323,-0.7003389150859989,272.943704254,,
