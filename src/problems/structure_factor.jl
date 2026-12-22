@@ -43,6 +43,25 @@ Since f is even, ⟨f̂, φ̂⟩ equals the pairing with the complex kernel φ�
 """
 tf_fejer(N::Int, p₀::Real = 0.0, φ₀::Real = 1.0) = TestFunction(N, [φ₀ * (1 - abs(x)/(N+1))/(N+1) * cospi(2p₀ * x) for x in -N:N])
 
+"""
+`tf_jackson(N, p₀=0.0, φ₀=1.0)`: Jackson kernel of order N centred at ±p₀,
+  φ(x) = φ₀ g_x / J_N(0) cos(2πp₀x),   φ̂(p) = φ₀/2 [J_N(p-p₀) + J_N(p+p₀)] / J_N(0),
+with J_N(p) = Σ_{|x|≤N} g_x e^{2iπpx} ≥ 0 and the weights (g₀ = 1: J_N has area 1)
+  g_x = [(N-|x|+2) cos(π|x|/(N+2)) + sin(π|x|/(N+2)) cot(π/(N+2))] / (N+2).
+As for `tf_fejer`, φ̂ is normalized to peak 1: for p₀ ∈ {0, 1/2}, φ̂(p₀) = φ₀.
+Among the kernels J ≥ 0 supported on |x| ≤ N with area 1, J_N is the narrowest: it has the largest
+g₁ = cos(π/(N+2)), i.e. the smallest width ∫ sin²(πp) J(p) dp = (1 - g₁)/2. Smoothing a smooth f̂ with it
+then makes an error O(1/N²), against O(1/N) for the Fejér kernel (g₁ = 1 - 1/(N+1)), and its tails decay
+much faster, at the price of a slightly wider central peak. The two kernels coincide for N = 1.
+Reference: A. Weiße, G. Wellein, A. Alvermann, H. Fehske, "The kernel polynomial method",
+Rev. Mod. Phys. 78, 275 (2006), Sec. II.C.3 (weights g_n for N moments n = 0,…,N-1: their N is our N+1).
+"""
+function tf_jackson(N::Int, p₀::Real = 0.0, φ₀::Real = 1.0)
+    θ = π / (N + 2)
+    g = [((N - abs(x) + 2) * cos(θ * abs(x)) + sin(θ * abs(x)) * cot(θ)) / (N + 2) for x in -N:N]
+    return TestFunction(N, φ₀ / sum(g) .* g .* [cospi(2p₀ * x) for x in -N:N])
+end
+
 "`tf_custom(phi_vec)`: test function from a vector of odd length 2N+1, with `phi_vec[k] = φ(k-N-1)`."
 function tf_custom(phi_vec::Vector{Float64})
     isodd(length(phi_vec)) || error("phi_vec must have odd length")

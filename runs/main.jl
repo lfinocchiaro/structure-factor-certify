@@ -15,11 +15,17 @@ include(joinpath(@__DIR__, "..", "examples", "sf_sweep.jl"))
 include(joinpath(@__DIR__, "..", "examples", "two_time_plots.jl"))
 include(joinpath(@__DIR__, "..", "examples", "square_lattice_plots.jl"))
 
-const RUN = (exact = false, square = true, square_X = false, tfim = false, sf_sweep = false, two_time = false)
+const RUN = (exact = false, square = false, square_X = false, tfim = false, sf_sweep = false, sf_sweep_jackson = true,
+             two_time = false)
 
 const LS      = (9, 11, 13)   # window sizes for the bounds vs Fejér N
 const N_LIST  = [4, 6]        # Fejér N, each computed at the L with 2N + 1 ≤ L
 const STRINGS = (true,)       # (false, true): also the bounds without strings
+
+# Structure-factor sweeps, the same for every kernel so that they can be compared
+const SF_G      = [0.5, 1.0, 1.5]
+const SF_N_LIST = [4, 5, 6]
+const SF_LEVELS = [(11, 2), (13, 2)]
 
 # Square lattice, no RDM: levels (L, basis), from the cheapest. Size of the moment matrix: TFIM and Heisenberg
 # (nearest neighbours) / J₁-J₂
@@ -80,11 +86,22 @@ end
 run_step(() -> bounds_vs_N(:TFIM), :tfim)
 
 run_step(:sf_sweep) do     # (f ⋆ φ_N)(p) vs p, TFIM
-    for g in (0.5, 1.0, 1.5)
-        file = sf_sweep_table(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, g)); N_list = [4, 5, 6],
-                              Ld_list = [(7, 3), (11, 2), (13, 2)], string_op_list = STRINGS)
+    for g in SF_G
+        file = sf_sweep_table(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, g)); kernel = :fejer, N_list = SF_N_LIST,
+                              Ld_list = SF_LEVELS, string_op_list = STRINGS)
         plot_sf_sweep(file)
     end
+end
+
+run_step(:sf_sweep_jackson) do
+    for g in SF_G
+        file = sf_sweep_table(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, g)); kernel = :jackson, N_list = SF_N_LIST,
+                              Ld_list = SF_LEVELS, string_op_list = STRINGS)
+        plot_sf_sweep(file; normalization = :area)
+    end
+    plot_sf_sweep_stack(SF_G; kernel = :jackson, normalization = :area)
+    plot_sf_sweep_compare(SF_G; kernels = [:fejer, :jackson])
+    plot_sf_sweep_gaps(SF_G; kernels = [:fejer, :jackson])
 end
 
 run_step(:two_time) do     # ⟨Z₀(0) Zₓ(t_f)⟩ vs t_f, TFIM g = 0.5, with strings

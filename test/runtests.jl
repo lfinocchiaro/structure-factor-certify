@@ -38,6 +38,18 @@ const OPTIMIZER = Dualization.dual_optimizer(Mosek.Optimizer)
         @test sum(tf_fejer(3, 0.5).phi .* cospi.(2 * 0.5 .* (-3:3))) ≈ 1.0   # φ̂(1/2) = 1
     end
 
+    @testset "Jackson test function" begin
+        for N in (1, 3, 6)
+            tf = tf_jackson(N)
+            J(p) = sum(phi_at(tf, x) * cospi(2p * x) for x in -N:N)
+            @test J(0.0) ≈ 1.0                                           # peak 1
+            @test minimum(J, range(0, 0.5, length = 501)) > -1e-12       # J_N ≥ 0
+            @test phi_at(tf, 1) / phi_at(tf, 0) ≈ cospi(1 / (N + 2))     # g₁ = cos(π/(N+2))
+            @test tf_jackson(N, 0.5).phi ≈ (-1.0) .^ (-N:N) .* tf.phi
+        end
+        @test tf_jackson(1).phi ≈ tf_fejer(1).phi                        # same kernel for N = 1
+    end
+
     @testset "Symmetry detection, TFIM" begin
         H = get_hamiltonian(TFIM_1D_Interaction(1.0, 0.5), 5)
         sym = detect_symmetries([H, build_structure_factor_observable(tf_single_correlator(1), 5)])

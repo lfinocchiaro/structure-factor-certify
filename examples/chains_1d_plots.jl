@@ -337,7 +337,7 @@ function plot_bounds_vs_theory(model = :TFIM, theo_file = :latest, num_file = :l
     cols = palette(:viridis, length(Ns) + 1)
 
     plt = plot(xlabel = info.label, ylabel = L"(\hat f, \hat\varphi_N)",
-               title = "$(info.title): certified bounds vs exact (L=$L)", legend = :topright,
+               title = "$(info.title), Fejér kernel, L = $L", legend = :topright,
                framestyle = :box, size = (700, 500), dpi = 150)
     for (k, N) in enumerate(Ns)
         for (tab, label, alpha) in bands
@@ -441,7 +441,7 @@ function plot_bound_gap(model = :TFIM; N = 3, Ls = (7, 9, 11), without_strings =
     info = MODELS[model]
     cols = palette(:viridis, length(Ls) + 1)
     plt = plot(xlabel = info.label, ylabel = "upper bound − lower bound", yscale = :log10,
-               title = "$(info.title): gap between the bounds, N = $N", legend = legend,
+               title = "$(info.title), Fejér kernel, N = $N", legend = legend,
                framestyle = :box, size = (700, 500), dpi = 150)
     n_curves = 0
     for (k, L) in enumerate(Ls), string_op in (without_strings ? (false, true) : (true,))
