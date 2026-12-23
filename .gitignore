@@ -50,3 +50,5 @@ plots/*.png
 !plots/*_1812_*.png
 !plots/*_2112_*.csv
 !plots/*_2112_*.png
+!plots/*_2212_*.csv
+!plots/*_2212_*.png
