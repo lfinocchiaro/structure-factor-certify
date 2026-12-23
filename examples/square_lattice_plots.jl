@@ -175,13 +175,17 @@ function plot_square_levels(file = :latest; save = true)
     file === :latest && (file = latest_square("table_square_levels_"))
     println("Table: $file")
     tab = read_square_levels(file)
-    panels = [plot_level_bars(tab.bounds[c], tab.levels, tab.rdms; ref = tab.refs[c], labels = i == 1,
+    # a case keeps only the levels it has results for (e.g. a run that stopped during the last level)
+    levels(c) = filter(l -> any(haskey(tab.bounds[c], (l, r)) for r in tab.rdms), tab.levels)
+    panels = [plot_level_bars(tab.bounds[c], levels(c), tab.rdms; ref = tab.refs[c], labels = i == 1,
                               title = "$(c[1]): $(c[2])") for (i, c) in enumerate(tab.cases)]
     isodd(length(panels)) && push!(panels, plot(; framestyle = :none))
     rows = length(panels) ÷ 2
     fig = plot(panels...; layout = (rows, 2), size = (950, 335rows), titlefontsize = 10)
-    if save
-        figname = joinpath(mkpath(PLOTS_DIR), "square_lattice_levels_$(square_stamp()).png")
+    if save   # the figure gets the stamp of its table
+        m = match(r"_(\d{4}_\d{2}h\d{2})\.csv$", basename(file))
+        stamp = m === nothing ? square_stamp() : m[1]
+        figname = joinpath(mkpath(PLOTS_DIR), "square_lattice_levels_$(stamp).png")
         savefig(fig, figname)
         println("Figure saved to $figname")
     end
