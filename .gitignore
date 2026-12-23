@@ -35,20 +35,3 @@ JuliaLocalPreferences.toml
 
 # Output of nohup (runs/main.jl writes its own log, runs/mainDDMM.log)
 nohup.out
-
-# Generated tables and figures: ignored by default, except the reference tables and figures listed below
-plots/*.csv
-plots/*.png
-# first long computation on the cluster (runs/main.jl, log in runs/main.log), 16/12 to 18/12, TFIM with strings:
-# exact panels and overlaps; bounds vs exact for L = 9, 11, 13 and N = 4, 6, with the gap figures;
-# structure-factor sweeps for g = 0.5, 1.0, 1.5; two-time correlator <Z_0(0) Z_x(t_f)> for g = 0.5
-!plots/*_1612_*.csv
-!plots/*_1612_*.png
-!plots/*_1712_*.csv
-!plots/*_1712_*.png
-!plots/*_1812_*.csv
-!plots/*_1812_*.png
-!plots/*_2112_*.csv
-!plots/*_2112_*.png
-!plots/*_2212_*.csv
-!plots/*_2212_*.png

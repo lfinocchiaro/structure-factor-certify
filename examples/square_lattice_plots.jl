@@ -1,7 +1,7 @@
 #=
 Certified bounds for square-lattice models in the thermodynamic limit: the observables and the tables and figures of
 notebooks/square_lattice_tests.ipynb (sections 3 and 4), which includes this file, with the notebook's parameters as
-defaults. Also run by runs/main.jl. Tables and figures go to plots/.
+defaults. Also run by runs/main.jl. Tables go to plots/tables/, figures to plots/2d/.
 
   square_levels_table / plot_square_levels:  energy per site and one observable per model (Heisenberg, J₁-J₂ at
                                              J₂ = 0.5, TFIM at g = 3), at several levels (L, basis), without and
@@ -17,7 +17,8 @@ using StructureFactorCertify
 using Dualization, Mosek, MosekTools
 using Printf, DelimitedFiles, Plots
 
-const PLOTS_DIR = joinpath(@__DIR__, "..", "plots")   # figures and CSV tables
+const TABLES_DIR   = joinpath(@__DIR__, "..", "plots", "tables")   # CSV tables
+const PLOTS_2D_DIR = joinpath(@__DIR__, "..", "plots", "2d")       # figures
 
 optimizer = Dualization.dual_optimizer(Mosek.Optimizer)
 
@@ -65,7 +66,7 @@ end
 rdm_label(rdm_shape) = rdm_label(rdm_shape_label(rdm_shape))
 
 "Most recently modified non-empty `<prefix>*.csv` file in `dir`."
-function latest_square(prefix; dir = PLOTS_DIR)
+function latest_square(prefix; dir = TABLES_DIR)
     files = [joinpath(dir, f) for f in readdir(dir) if startswith(f, prefix) && endswith(f, ".csv")]
     filter!(f -> countlines(f) ≥ 2, files)
     isempty(files) && error("latest_square: no non-empty $(prefix)*.csv file in $dir")
@@ -95,7 +96,7 @@ end
 
 """
     square_levels_table(; levels = SQUARE_LEVELS, rdm_shape = [2, :plus], cases = square_level_cases(), optimizer,
-                        dir = PLOTS_DIR, file = nothing)
+                        dir = TABLES_DIR, file = nothing)
 
 Certified intervals for each level, case and RDM variant, in `dir`/table_square_levels_<date>.csv, one row each,
 written as soon as it is computed. With `file`, the rows are appended to that existing table instead. Returns the
@@ -109,7 +110,7 @@ A level may appear several times with different variants, e.g. a costly variant 
 groups them.
 """
 function square_levels_table(; levels = SQUARE_LEVELS, rdm_shape = [2, :plus], cases = square_level_cases(),
-                             optimizer = optimizer, dir = PLOTS_DIR, file = nothing)
+                             optimizer = optimizer, dir = TABLES_DIR, file = nothing)
     append = file !== nothing
     append || (file = joinpath(mkpath(dir), "table_square_levels_$(square_stamp()).csv"))
     rdms = rdm_shape === nothing ? (nothing,) : (nothing, rdm_shape)
@@ -170,7 +171,7 @@ function plot_level_bars(bounds, levels, rdms; ref = nothing, labels = true, kwa
     return plt
 end
 
-"One panel per case of a `square_levels_table` table (`:latest`: the most recent one in plots/)."
+"One panel per case of a `square_levels_table` table (`:latest`: the most recent one in plots/tables/)."
 function plot_square_levels(file = :latest; save = true)
     file === :latest && (file = latest_square("table_square_levels_"))
     println("Table: $file")
@@ -185,7 +186,7 @@ function plot_square_levels(file = :latest; save = true)
     if save   # the figure gets the stamp of its table
         m = match(r"_(\d{4}_\d{2}h\d{2})\.csv$", basename(file))
         stamp = m === nothing ? square_stamp() : m[1]
-        figname = joinpath(mkpath(PLOTS_DIR), "square_lattice_levels_$(stamp).png")
+        figname = joinpath(mkpath(PLOTS_2D_DIR), "square_lattice_levels_$(stamp).png")
         savefig(fig, figname)
         println("Figure saved to $figname")
     end
@@ -199,7 +200,7 @@ end
 
 """
     square_tfim_X_table(; g_list = 2.0:0.1:4.0, levels = SQUARE_LEVELS, rdm_shape = [2, :plus], optimizer,
-                        dir = PLOTS_DIR)
+                        dir = TABLES_DIR)
 
 Certified intervals for ⟨X⟩ of the square TFIM (J = 1) for each g, level and RDM variant, in
 `dir`/table_square_TFIM_X_<date>.csv: one row per g, written as soon as it is computed, columns `g`,
@@ -207,7 +208,7 @@ Certified intervals for ⟨X⟩ of the square TFIM (J = 1) for each g, level and
 without its own variants rdms is computed with the RDM constraints of `rdm_shape` only. Returns the file name.
 """
 function square_tfim_X_table(; g_list = 2.0:0.1:4.0, levels = SQUARE_LEVELS, rdm_shape = [2, :plus],
-                             optimizer = optimizer, dir = PLOTS_DIR)
+                             optimizer = optimizer, dir = TABLES_DIR)
     file = joinpath(mkpath(dir), "table_square_TFIM_X_$(square_stamp()).csv")
     columns = [(level[1], level[2], rdm) for level in levels for rdm in level_rdms(level, (rdm_shape,))]
     header = ["g"; vec(["$(s)_L$(L)_$(basis_name(basis))_rdm$(rdm_shape_label(rdm))" for s in ("lo", "hi"), (L, basis, rdm) in columns])]
@@ -239,7 +240,7 @@ function read_square_sweep(file)
 end
 
 """One band [lo, hi] of ⟨X⟩ vs g per level of a `square_tfim_X_table` table (`:latest`: the most recent one in
-plots/), or of several tables, given as a vector of files (e.g. tables with different g grids)."""
+plots/tables/), or of several tables, given as a vector of files (e.g. tables with different g grids)."""
 function plot_square_tfim_X(file = :latest; save = true)
     file === :latest && (file = latest_square("table_square_TFIM_X_"))
     files = file isa AbstractVector ? file : [file]
@@ -258,7 +259,7 @@ function plot_square_tfim_X(file = :latest; save = true)
     end
     vline!(fig, [G_C]; color = :gray, ls = :dot, label = "g_c ≈ $G_C")
     if save
-        figname = joinpath(mkpath(PLOTS_DIR), "square_tfim_X_sweep_$(square_stamp()).png")
+        figname = joinpath(mkpath(PLOTS_2D_DIR), "square_tfim_X_sweep_$(square_stamp()).png")
         savefig(fig, figname)
         println("Figure saved to $figname")
     end

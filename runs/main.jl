@@ -1,5 +1,6 @@
-# Long computations: tables (CSV) and figures (PNG) go to plots/, all the output to runs/mainDDMM.log (day and month
-# of the start; a second run on the same day overwrites it). From the repository root:
+# Long computations: tables (CSV) go to plots/tables/, figures (PNG) to plots/1d/ (chains) and plots/2d/ (square
+# lattice), all the output to runs/mainDDMM.log (day and month of the start; a second run on the same day overwrites
+# it). From the repository root:
 #   julia --project=examples runs/main.jl
 # detached (follow it with tail -f runs/mainDDMM.log; nohup.out only gets errors from before main.jl starts):
 #   nohup julia --project=examples runs/main.jl &

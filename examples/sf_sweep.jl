@@ -7,7 +7,8 @@ using StructureFactorCertify
 using Dualization, Mosek, MosekTools
 using Printf, DelimitedFiles, Plots, LaTeXStrings
 
-const PLOTS_DIR = joinpath(@__DIR__, "..", "plots")   # figures and CSV tables
+const TABLES_DIR   = joinpath(@__DIR__, "..", "plots", "tables")   # CSV tables
+const PLOTS_1D_DIR = joinpath(@__DIR__, "..", "plots", "1d")       # figures
 
 optimizer = Dualization.dual_optimizer(Mosek.Optimizer)
 
@@ -82,8 +83,8 @@ end
 Compute the exact value and the certified bounds of (f ⋆ ϕ_N)(p) for the kernel ϕ_N of `kernel` (`:fejer` or
 `:jackson`, see `sweep_kernel`), every N in `N_list`, p in `p_list`, relaxation level (L, d) in `Ld_list` and
 `string_op` in `string_op_list` (`true`: string operator on the central bond, see `Relaxation`), and store
-them in plots/sf_sweep_<model>_<θ>_<date>.csv for the Fejér kernel, plots/sf_sweep_<kernel>_<model>_<θ>_<date>.csv
-for the others.
+them in plots/tables/sf_sweep_<model>_<θ>_<date>.csv for the Fejér kernel,
+plots/tables/sf_sweep_<kernel>_<model>_<θ>_<date>.csv for the others.
 Use `string_op_list = [false, true]` to compare the bounds without and with strings.
 Levels with L < 2N+1 are skipped for that N (the test function does not fit in the window).
 Since f̂ and the kernels are even, p ∈ [0, 1/2] is enough: `plot_sf_sweep` mirrors the data to p < 0.
@@ -99,7 +100,7 @@ function sf_sweep_table(system::Spin_Lattice_1D; kernel::Symbol = :fejer, N_list
     model, J, θ = model_params(system)
     p_list = collect(p_list)
     name   = sweep_kernel(kernel).name
-    filename = joinpath(mkpath(PLOTS_DIR),
+    filename = joinpath(mkpath(TABLES_DIR),
                         "sf_sweep_$(kernel_tag(kernel))$(model)_$(θ)_$(Libc.strftime("%d%m_%Hh%M", time())).csv")
     verbose && println("$name kernel, table $filename")
 
@@ -142,7 +143,7 @@ end
 """Most recently modified `<prefix>*.csv` file in `dir` that contains data, and whose test function is
 `kernel` (`nothing`: any kernel). By default any sf_sweep table, e.g. `prefix = "sf_sweep_TFIM_0.5_"` for
 the TFIM at g = 0.5 with the Fejér kernel, `"sf_sweep_jackson_TFIM_0.5_"` with the Jackson kernel."""
-function latest_sf_sweep(; prefix = "sf_sweep_", kernel::Union{Symbol,Nothing} = nothing, dir = PLOTS_DIR)
+function latest_sf_sweep(; prefix = "sf_sweep_", kernel::Union{Symbol,Nothing} = nothing, dir = TABLES_DIR)
     files = [joinpath(dir, f) for f in readdir(dir) if startswith(f, prefix) && endswith(f, ".csv")]
     filter!(f -> countlines(f) ≥ 2, files)
     kernel === nothing || filter!(f -> table_kernel(f) === kernel, files)
@@ -157,7 +158,7 @@ end
 Read a table written by `sf_sweep_table` into a named tuple: `file`, the chain (`model`, `J`, `θ`, `system`),
 the `kernel` of the test function (a Symbol, see `sweep_kernel`) and the columns `N`, `L`, `d`,
 `s` (string_op, as Bool), `p`, `th`, `lo`, `hi`, one entry per row.
-`:latest` uses the most recent sf_sweep_*.csv file of plots/ with the test function `kernel` (`nothing`: any).
+`:latest` uses the most recent sf_sweep_*.csv file of plots/tables/ with the test function `kernel` (`nothing`: any).
 For a given file, a `kernel` other than `nothing` must be that of the table, else an error is thrown.
 Tables written before the `string_op` (resp. `kernel`) column existed are read as `string_op = false`
 (resp. `kernel = :fejer`).
@@ -281,7 +282,7 @@ function rows_figure(rows)
 end
 
 function save_figure(plt, name)
-    figname = joinpath(mkpath(PLOTS_DIR), "$(name)_$(Libc.strftime("%d%m_%Hh%M", time())).png")
+    figname = joinpath(mkpath(PLOTS_1D_DIR),"$(name)_$(Libc.strftime("%d%m_%Hh%M", time())).png")
     savefig(plt, figname)
     println("Figure saved to $figname")
 end
@@ -319,9 +320,9 @@ Read a table written by `sf_sweep_table` and draw one row of panels: the exact s
 (with its Dirac peak), then for each N of the table the exact smoothed version (f ⋆ ϕ_N)(p) as a dashed
 line, with one shaded band [lo, hi] of certified bounds per relaxation level (L, d, string_op). The kernel
 ϕ_N (Fejér, Jackson) is that of the table.
-`:latest` uses the most recent sf_sweep_*.csv file of plots/ with the test function `kernel` (`:fejer`,
+`:latest` uses the most recent sf_sweep_*.csv file of plots/tables/ with the test function `kernel` (`:fejer`,
 `:jackson`, or `nothing` for any kernel); for a given file, `kernel` is checked against the table (see
-`read_sf_sweep`). The figure is saved in plots/ if `save`.
+`read_sf_sweep`). The figure is saved in plots/1d/ if `save`.
 `normalization = :peak` draws the values as computed, for the kernel ϕ̂_N of peak 1 (area ϕ_N(0), 1/(N+1)
 for Fejér); `:area` divides them by ϕ_N(0), for the kernel of area 1, so that the smoothed curves are directly
 comparable with f̂ and with each other (see `normalize_sweep`).
@@ -372,8 +373,8 @@ end
 One row of panels per parameter θ of `θ_list` (g for the TFIM, γ for the XY chain), stacked on top of each
 other: the exact structure factor f̂, then for each N of the table the exact smoothed curve and the band of
 the highest relaxation level only (see `tightest_level`). Row θ reads the most recent table of `kernel` for θ,
-plots/sf_sweep_<model>_<θ>_*.csv for `:fejer`, plots/sf_sweep_<kernel>_<model>_<θ>_*.csv for the others.
-The figure is saved in plots/ if `save`.
+plots/tables/sf_sweep_<model>_<θ>_*.csv for `:fejer`, plots/tables/sf_sweep_<kernel>_<model>_<θ>_*.csv for the
+others. The figure is saved in plots/1d/ if `save`.
 `normalization` is `:peak` or `:area`, as in `plot_sf_sweep`. All panels of a row share the y-range: `ylims`
 if given, else the default of `sweep_ylims`, fitted to each row separately. The legend does not say whether
 the band uses strings.
@@ -416,7 +417,7 @@ factor f̂, then for each N common to the most recent tables of all kernels for 
 (dashed) and the band of the highest relaxation level (see `tightest_level`) of each kernel, one colour per
 kernel. The kernels are normalized to area 1 (see `normalize_sweep`), so that every curve approximates f̂.
 All panels of a row share the y-range: `ylims` if given, else fitted to the row as in `sweep_ylims`.
-The figure is saved in plots/ if `save`.
+The figure is saved in plots/1d/ if `save`.
 """
 function plot_sf_sweep_compare(θ_list = [0.5, 1.0, 1.5]; model = "TFIM", kernels = [:fejer, :jackson], ylims = nothing,
                                save = true)
@@ -456,7 +457,7 @@ scale shared by the panels: one panel per parameter θ of `θ_list`, one colour 
 kernel (most recent table of each kernel for θ). The legend gives N and the level of the first kernel, and in
 its title the line style of each kernel; the y-range leaves room above the data for it. With
 `normalization = :area` the widths of different kernels are comparable (see `normalize_sweep`). Widths below
-`gap_floor` (solver precision) are drawn at `gap_floor`. The figure is saved in plots/ if `save`.
+`gap_floor` (solver precision) are drawn at `gap_floor`. The figure is saved in plots/1d/ if `save`.
 """
 function plot_sf_sweep_gaps(θ_list = [0.5, 1.0, 1.5]; model = "TFIM", kernels = [:fejer, :jackson],
                             normalization = :area, gap_floor = 1e-9, save = true)
@@ -494,7 +495,7 @@ end
 # sf_sweep_table(system; kernel = :fejer)                  # long: one SDP per (N, L, d, p)
 # sf_sweep_table(system; kernel = :fejer, string_op_list = [false, true])   # twice as many SDPs: without and with strings
 # sf_sweep_table(system; kernel = :jackson)
-# plot_sf_sweep(; kernel = :fejer)                         # most recent table of plots/
+# plot_sf_sweep(; kernel = :fejer)                         # most recent table of plots/tables/
 # plot_sf_sweep(; kernel = :fejer, string_op = true)       # only the bands with strings
 # plot_sf_sweep(; kernel = :jackson, normalization = :area)
 # plot_sf_sweep_stack([0.5, 1.0, 1.5]; kernel = :fejer)    # one row per g, highest level only

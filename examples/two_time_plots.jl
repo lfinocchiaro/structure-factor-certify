@@ -1,13 +1,14 @@
 # Two-time correlators f(x, t_f) = ⟨σᵃ₀(0) σᵇₓ(t_f)⟩ in the ground state of a chain: certified bounds on Re f and
-# Im f as functions of t_f, for several relaxation levels, stored in a CSV table of plots/ and plotted from it.
-# Used by notebooks/two_time_correlators.ipynb.
+# Im f as functions of t_f, for several relaxation levels, stored in a CSV table of plots/tables/ and plotted from
+# it (figures in plots/1d/). Used by notebooks/two_time_correlators.ipynb.
 
 using StructureFactorCertify
 using Dualization, Mosek, MosekTools
 using Printf, DelimitedFiles, Plots, LaTeXStrings
 
 const SFC = StructureFactorCertify
-const PLOTS_DIR = joinpath(@__DIR__, "..", "plots")   # figures and CSV tables
+const TABLES_DIR   = joinpath(@__DIR__, "..", "plots", "tables")   # CSV tables
+const PLOTS_1D_DIR = joinpath(@__DIR__, "..", "plots", "1d")       # figures
 
 optimizer = Dualization.dual_optimizer(Mosek.Optimizer)
 
@@ -54,7 +55,7 @@ end
 
 """
     two_time_table(system; x_list = [0, 1], t_f_list = 0:0.25:2, levels = [(5, 2, 1, 2), (7, 2, 1, 2), (5, 2, 2, 2)],
-                   a = 3, b = 3, string_op = true, optimizer, verbose = true, dir = PLOTS_DIR)
+                   a = 3, b = 3, string_op = true, optimizer, verbose = true, dir = TABLES_DIR)
 
 Certified bounds on Re f(x, t_f) and Im f(x, t_f), f(x, t_f) = ⟨σᵃ₀(0) σᵇₓ(t_f)⟩, for every x in `x_list`, t_f in
 `t_f_list` and relaxation level (L, d, kt, d_time) in `levels` (`time_level`, with string operators unless
@@ -65,7 +66,7 @@ interrupted run leaves a usable partial file). Returns the file name.
 """
 function two_time_table(system::Spin_Lattice_1D; x_list = [0, 1], t_f_list = 0:0.25:2,
                         levels = [(5, 2, 1, 2), (7, 2, 1, 2), (5, 2, 2, 2)], a = 3, b = 3, string_op::Bool = true,
-                        optimizer = optimizer, verbose = true, dir = PLOTS_DIR)
+                        optimizer = optimizer, verbose = true, dir = TABLES_DIR)
     model, J, θ = chain_params(system)
     filename = joinpath(mkpath(dir), "two_time_$(model)_$(θ)_$(Libc.strftime("%d%m_%Hh%M", time())).csv")
     t0 = time()
@@ -92,7 +93,7 @@ end
 # =====================================================================================================
 
 "Most recently modified two_time_*.csv file in `dir` that contains data."
-function latest_two_time(; dir = PLOTS_DIR)
+function latest_two_time(; dir = TABLES_DIR)
     files = [joinpath(dir, f) for f in readdir(dir) if startswith(f, "two_time_") && endswith(f, ".csv")]
     filter!(f -> countlines(f) ≥ 2, files)
     isempty(files) && error("latest_two_time: no non-empty two_time_*.csv file in $dir")
@@ -150,7 +151,7 @@ end
 
 Read a table written by `two_time_table` and draw, for each x (columns), the certified bounds on Re f(x, t_f)
 (top) and Im f(x, t_f) (bottom) as functions of t_f, one shaded band per relaxation level. `:latest` uses the
-most recent two_time_*.csv file of plots/. The figure is saved in plots/ if `save`.
+most recent two_time_*.csv file of plots/tables/. The figure is saved in plots/1d/ if `save`.
 """
 function plot_two_time(filename = :latest; save = true)
     filename === :latest && (filename = latest_two_time())
@@ -215,12 +216,12 @@ function plot_two_time_widths(filename = :latest; save = true, width_floor = 1e-
 end
 
 function save_figure(plt, stem)
-    figname = joinpath(mkpath(PLOTS_DIR), "$(stem)_$(Libc.strftime("%d%m_%Hh%M", time())).png")
+    figname = joinpath(mkpath(PLOTS_1D_DIR),"$(stem)_$(Libc.strftime("%d%m_%Hh%M", time())).png")
     savefig(plt, figname)
     println("Figure saved to $figname")
 end
 
 # two_time_table(Spin_Lattice_1D(2, TFIM_1D_Interaction(1.0, 0.5)))   # long: 4 SDPs per (x, level, t_f); string_op = false: no strings
-# plot_two_time()             # most recent table of plots/
+# plot_two_time()             # most recent table of plots/tables/
 # plot_two_time_widths()
 # print_equal_time()
